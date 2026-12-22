@@ -18,7 +18,7 @@ public:
     juce::RangedAudioParameter* par[NP] {}; std::atomic<float>* val[NP] {};
     float get (int i) const { return val[i] != nullptr ? val[i]->load() : table()[(size_t) i].def; }
     // window to audio
-    juce::MidiKeyboardState keys; std::atomic<float> uiWheel { -1 }, uiBend { 0 }; std::atomic<bool> uiBendNew { false }, uiPanic { false };
+    juce::MidiKeyboardState keys; std::atomic<float> uiWheel { -1 }, uiBend { 0 }; std::atomic<bool> uiBendNew { false }, uiPanic { false }, snapWanted { true }; std::atomic<int> uiDemo { -1 };
     Live snap; juce::SpinLock snapLock; std::atomic<double> rate { 48000 };
     juce::String soundName { "Purr Piano" }; int soundId = 0; bool edited = false; int editorW = 0;   // message thread
 private:

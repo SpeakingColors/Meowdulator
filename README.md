@@ -9,10 +9,12 @@ A free, open source six operator synthesizer by Studio 87, for Linux, Windows an
 - Patch map: draw any routing you like, loops included, or start from 40 templates
 - Nine filter types, three more envelopes, three LFOs, 12 slot matrix, four macros
 - Arpeggiator plus 16 step sequencer with four motion lanes
-- FX: drive, EQ, chorus, delay, reverb, opto, multiband, limiter
-- 47 sounds, dice with choices, undo, import and export
+- Steps hold up to six notes, with a chord drawing tool
+- FX chain: drive trio, 8 band EQ trio (EQ, dynamics and saturation per band, with analyzer, scope and stereo view), opto, two motion slots with nine effects, five delays, nine reverbs plus dual shimmer and Lexicat, upward squeeze, MultiPaw multiband compressor and limiter, final limiter
+- Right click any knob to modulate it, press Play to hear a riff while you tweak
+- 98 sounds, dice with choices, undo, import and export
 
-[Play it in the browser](web/Meowdulator.html) (download the file and open it), read the [manual](docs/Meowdulator-manual.pdf).
+[Play it in the browser](https://speakingcolors.github.io/Meowdulator/play.html), read the [manual](docs/Meowdulator-manual.pdf).
 
 ## Build
 `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build`

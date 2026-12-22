@@ -5,6 +5,8 @@
 // The reverb and delay engines are ports of SpeakingColors/Purrrverb src/Reverb.h (via the JS copy).
 #pragma once
 #include "FxParams.h"
+#include "suite/PurrrverbFx.h"
+#include "suite/MultiPawCore.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -107,14 +109,18 @@ public:
         pre.push (0.5 * (inL + inR));
         const double x = p.preDelayMs > 0 ? pre.read (std::max (1.0, p.preDelayMs * 0.001 * sr)) : pre.readInt (1);
         double dL = x, dR = x; for (int i = 0; i < 4; ++i) { dL = dfL[i].tick (dL, 0.6); dR = dfR[i].tick (dR, 0.6); }
-        const double rt60 = 0.3 + 9.7 * p.decay * p.decay, damp = std::exp (-2 * PI_ * p.dampHz / sr);
-        ph += 2 * PI_ * 0.37 / sr; if (ph > 6.2831853) ph -= 6.2831853;
+        if (p.decay != kDecay || p.dampHz != kDamp || p.size != kSize)   // only when a knob moves
+        {
+            kDecay = p.decay; kDamp = p.dampHz; kSize = p.size; const double rt60 = 0.3 + 9.7 * p.decay * p.decay; damp = std::exp (-2 * PI_ * p.dampHz / sr);
+            for (int i = 0; i < 8; ++i) { len8[i] = std::min (LINES[i] * 0.001 * sr * p.size, (double) dl[i].capacity() - 40); g8[i] = std::pow (10.0, -3 * (len8[i] / sr) / rt60); }
+        }
+        if (! rotOn) { rotOn = true; for (int i = 0; i < 8; ++i) { const double a = 2 * PI_ * 0.37 * (1 + 0.13 * i) / sr; rc[i] = std::cos (a); rs[i] = std::sin (a); mc[i] = std::cos ((double) i); ms[i] = std::sin ((double) i); } }
         double sum = 0;
         for (int i = 0; i < 8; ++i)
         {
-            double len = LINES[i] * 0.001 * sr * p.size; len = std::min (len, (double) dl[i].capacity() - 40);
-            const double mod = p.modDepth * 6 * std::sin (ph * (1 + 0.13 * i) + i); const double v = dl[i].read (std::max (2.0, len + mod));
-            const double g = std::pow (10.0, -3 * (len / sr) / rt60); lp[i] = v * (1 - damp) + lp[i] * damp; y[i] = lp[i] * g; sum += y[i];
+            const double len = len8[i]; { const double c = mc[i] * rc[i] - ms[i] * rs[i], z = ms[i] * rc[i] + mc[i] * rs[i], n = 1.5 - 0.5 * (c * c + z * z); mc[i] = c * n; ms[i] = z * n; }   // slow sine without calling sin()
+            const double mod = p.modDepth * 6 * ms[i]; const double v = dl[i].read (std::max (2.0, len + mod));
+            const double g = g8[i]; lp[i] = v * (1 - damp) + lp[i] * damp; y[i] = lp[i] * g; sum += y[i];
         }
         const double mix = sum * (2.0 / 8); for (int i = 0; i < 8; ++i) dl[i].push (y[i] - mix + (i % 2 ? dR : dL) * 0.5);
         double L = 0, R = 0; for (int i = 0; i < 8; ++i) { const double v = y[i] * ((i & 2) ? -1 : 1); if (i % 2) R += v; else L += v; }
@@ -122,7 +128,7 @@ public:
     }
     double oL = 0, oR = 0;
 private:
-    double sr; PDL dl[8]; PAP dfL[4], dfR[4]; PDL pre; double lp[8] {}, y[8] {}, ph = 0;
+    double sr; PDL dl[8]; PAP dfL[4], dfR[4]; PDL pre; double lp[8] {}, y[8] {}; double kDecay = -1, kDamp = -1, kSize = -1, damp = 0, len8[8] {}, g8[8] {}, rc[8] {}, rs[8] {}, mc[8] {}, ms[8] {}; bool rotOn = false;
 };
 
 class VelvetRev
@@ -304,10 +310,12 @@ private:
 struct RevS { int type = 1; RevP p; double shimmerSemis = 12, shimmerAmount = 0, shimmer2Semis = 7, shimmer2Amount = 0, wetHpHz = 20, wetLpHz = 20000;
               bool shimmer = true; double spGain = 1, shGain = 1, lxGain = 1, lexBlend = 0, mix = 0, level = 1; };
 
+// Spring, gated and reverse tails from Purrrverb
 class ReverbUnit
 {
+    wm::engine::SpringReverb spring; wm::engine::ReverseWet rvw; double gEnv = 0, gG = 0; int gHold = 0;
 public:
-    explicit ReverbUnit (double sr_) : sr (sr_), plate (sr_), hall (sr_), velvet (sr_), lex (sr_), ps { PShift (sr_, 80), PShift (sr_, 80) }, qs { PShift (sr_, 80), PShift (sr_, 80) } {}
+    explicit ReverbUnit (double sr_) : sr (sr_), plate (sr_), hall (sr_), velvet (sr_), lex (sr_), ps { PShift (sr_, 80), PShift (sr_, 80) }, qs { PShift (sr_, 80), PShift (sr_, 80) } { spring.prepare ((float) sr_); rvw.prepare ((float) sr_); }
     void process (double inL, double inR, const RevS& s)
     {
         const bool shim = s.shimmer && (s.shimmerAmount > 0 || s.shimmer2Amount > 0); const double ratio = std::pow (2.0, s.shimmerSemis / 12); double fl = inL, fr = inR;
@@ -330,6 +338,13 @@ public:
                 case 3: pp.size = s.p.size * 0.28; pp.decay = s.p.decay * 0.6; pp.modDepth = s.p.modDepth * 0.4; hall.process (fl, fr, pp); wl = hall.oL * 0.89; wr = hall.oR * 0.89; break;
                 case 4: pp.size = s.p.size * 0.55; pp.decay = s.p.decay * 0.85; pp.dampHz = s.p.dampHz * 0.9; hall.process (fl, fr, pp); wl = hall.oL * 0.94; wr = hall.oR * 0.94; break;
                 case 5: pp.size = s.p.size * 1.6; pp.decay = 0.35 + 0.65 * s.p.decay; pp.dampHz = s.p.dampHz * 0.55; hall.process (fl, fr, pp); wl = hall.oL * 1.3; wr = hall.oR * 1.3; break;
+                case 6: { wm::engine::ReverbParams q; q.decay = (float) s.p.decay; q.dampHz = (float) s.p.dampHz; q.special = (float) s.p.special; q.size = (float) s.p.size; float a = 0, b = 0; spring.process ((float) fl, (float) fr, a, b, q); wl = a; wr = b; break; }
+                case 7:
+                {
+                    plate.process (fl, fr, s.p); wl = plate.oL; wr = plate.oR; const double a = std::max (std::fabs (inL), std::fabs (inR)); gEnv += (a > gEnv ? 1 - std::exp (-1 / (0.001 * sr)) : 1 - std::exp (-1 / (0.05 * sr))) * (a - gEnv);
+                    if (gEnv > 0.03) gHold = (int) ((0.04 + 0.46 * cl01 (s.p.special)) * sr); else if (gHold > 0) --gHold; const double t = gHold > 0 ? 1 : 0; gG += (t > gG ? 1 - std::exp (-1 / (0.002 * sr)) : 1 - std::exp (-1 / (0.012 * sr))) * (t - gG); wl *= gG; wr *= gG; break;
+                }
+                case 8: { hall.process (fl, fr, s.p); float a = (float) hall.oL, b = (float) hall.oR; rvw.process (a, b, (float) s.p.special); wl = a; wr = b; break; }
                 default: hall.process (fl, fr, s.p); wl = hall.oL; wr = hall.oR;
             }
         }
@@ -508,7 +523,7 @@ class Fx
 {
 public:
     static constexpr int EQ_N = 8;
-    int latency() const { return la + fxd::OS_LAT; }
+    int latency() const { return la + fxd::OS_LAT + mpaw.latencySamples(); }
 
     void reset (double sampleRate)
     {
@@ -530,6 +545,7 @@ public:
         la = std::max (8, (int) std::lround (0.0015 * sr)); limL.assign ((size_t) la, 0.0f); limR.assign ((size_t) la, 0.0f); limG.assign ((size_t) la, 1.0f); limMin.assign ((size_t) la, 1.0f);
         limPos = 0; limSum = la; limOut = 1; relC = 1 - std::exp (-1 / (0.08 * sr)); limGR = 0;
         first = true;
+        for (auto& x : mfx) x.prepare ((float) sr); { multipaw::MbcP q; q.linearPhase = false; q.sysLA = 1.5f; q.limOn = false; q.autoGain = false; q.on = false; mpaw.p = q; mpaw.prepare (sr); }
     }
 
     // processes m samples in place; reads the FX parameters from S (smoothed here) and the tempo
@@ -584,7 +600,7 @@ public:
         revS.type = (int) sk.revType; revS.mix = revMix; revS.level = sk.revLevel; revS.shimmerSemis = sk.revShift; revS.shimmerAmount = sk.revShim; revS.shimmer2Semis = sk.revShift2; revS.shimmer2Amount = sk.revShim2;
         revS.wetHpHz = sk.revHp; revS.wetLpHz = sk.revLp; revS.lexBlend = sk.lexMix;
         RevP& rp = revS.p;
-        rp.decay = sk.revDecay; rp.dampHz = sk.revDamp; rp.preDelayMs = sk.revPre; rp.size = sk.revSize; rp.modDepth = sk.revMod; rp.color = sk.revColor;
+        rp.decay = sk.revDecay; rp.dampHz = sk.revDamp; rp.preDelayMs = sk.revPre; rp.size = sk.revSize; rp.modDepth = sk.revMod; rp.color = sk.revColor; rp.special = special;
         rp.bass = sk.lexBass; rp.xoverHz = sk.lexXover; rp.shape = sk.lexShape; rp.spread = sk.lexSpread; rp.diffusion = sk.lexDiff; rp.spin = sk.lexSpin; rp.wander = sk.lexWander; rp.early = sk.lexEarly; rp.lexMode = (int) sk.lexMode;
         rTail = revMix > 0.001 ? sr * 8 : std::max (0.0, rTail - m);
         const bool otOn = ott > 0.001;
@@ -605,6 +621,7 @@ public:
                 else { double u0, u1; os[0].up (0, u0, u1); os[1].up (0, u0, u1); l = dL; r = dR; }
             }
             // --- eq ---
+            eqTapIn[i & 15] = (float) (0.5 * (l + r));
             for (int e = 0; e < nAct; ++e)
             {
                 EqA& a = eqAct[e]; const int n = a.n;
@@ -634,8 +651,9 @@ public:
                 const double gr = 0.55 * opGf + 0.45 * opGs; opGrS = gr; const double gl = std::pow (10.0, (opGainDb - gr) / 20);
                 l += (std::tanh (1.2 * l * gl) / 1.2 - l) * opMix; r += (std::tanh (1.2 * r * gl) / 1.2 - r) * opMix;
             }
+            eqTapOut[i & 15] = (float) (0.5 * (l + r));
             // --- chorus ---
-            if (choOn)
+            if (choOn && ms[0].type < 0)
             {
                 choL[(size_t) choW] = (float) l; choR[(size_t) choW] = (float) r;
                 choPh += choInc; if (choPh >= 1) choPh -= 1;
@@ -644,6 +662,7 @@ public:
                 choW = choW + 1 == choN ? 0 : choW + 1;
                 l += (wl - l) * choMix * 0.7; r += (wr - r) * choMix * 0.7;
             }
+            for (int k = 0; k < 2; ++k) if (msOn[k]) { mfx[k].process ((float) l, (float) r, ms[k]); const double w = msMix[k] + (msMixT[k] - msMix[k]) * (i + 1) / m; l += (mfx[k].oL - l) * w; r += (mfx[k].oR - r) * w; }
             // --- delay ---
             if (dlOn) { if (gl > 0) { if (std::floor ((beat + bInc) / gl) != std::floor (beat / gl)) dly->reset(); } else if (rstM == 1 && noteRst) dly->reset(); }
             noteRst = false; beat += bInc;
@@ -698,8 +717,11 @@ public:
         for (int e = 0; e < nAct; ++e) { const EqA& a = eqAct[e]; if (a.det) { const double db = 20 * std::log10 (eqEnv[a.n] + 1e-9); eqKd[a.n] = sstep ((db - a.thr) / 6 + 0.5); eqDyn[a.n] = eqKd[a.n]; } else { eqKd[a.n] = 0; eqDyn[a.n] = 0; } }
         opGR = opOn ? opGrS : 0; if (! opOn) { opGf = 0; opGs = 0; opEnv = 0; opGrS = 0; }
         for (int b = 0; b < 4; ++b) dmGR[b] = dmOn ? dmGr[b] * dmAmtB[b] : 0;
+        for (int k = 0; k < 2; ++k) msMix[k] = msMixT[k];
+        // --- MultiPaw multiband compressor and limiter (low latency mode) ---
+        { float a[64], b[64]; multipaw::HostInfo hi; hi.bpm = bpm; for (int o = 0; o < m; o += 64) { const int n = std::min (64, m - o); for (int i = 0; i < n; ++i) { a[i] = (float) inL[o + i]; b[i] = (float) inR[o + i]; } mpaw.process (a, b, n, nullptr, nullptr, hi); for (int i = 0; i < n; ++i) { inL[o + i] = a[i] * push; inR[o + i] = b[i] * push; } } }
         // --- lookahead limiter (always on): ceiling -0.3 dBFS, 1.5 ms lookahead, 80 ms release ---
-        const double C = 0.966;
+        const double C = ceilLin;
         for (int i = 0; i < m; ++i)
         {
             const int p = limPos; const double l = inL[i], r = inR[i];
@@ -716,6 +738,9 @@ public:
         limGR = -20 * std::log10 (limOut);
     }
 
+    // modulation slots (Purrrverb's eight effects) and MultiPaw
+    wm::fx::ModFx mfx[2]; wm::fx::ModParams ms[2]; bool msOn[2] {}; double msMix[2] {}, msMixT[2] {}; multipaw::Engine mpaw; double special = 0.5, push = 1, ceilLin = 0.966; float eqTapIn[16] {}, eqTapOut[16] {};
+    void setMod (int k, const wm::fx::ModParams& p, double mix) { const bool on = p.type >= 0 && (mix > 0.001 || msMix[k] > 0.001); if (on && (! msOn[k] || p.type != ms[k].type)) mfx[k].reset(); ms[k] = p; msOn[k] = on; msMixT[k] = p.type >= 0 ? mix : 0; }
     // meters for the editor
     double opGR = 0, limGR = 0, dmGR[4] {}, eqDyn[8] {};
 

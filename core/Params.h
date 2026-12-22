@@ -24,17 +24,25 @@ enum Pid
     P_SEQ, P_SLEN, P_SMODE, P_LSMOOTH, P_STEP = P_LSMOOTH + LANES, P_LANE = P_STEP + STEPS * 4, P_FX = P_LANE + LANES * STEPS
 };
 enum FxP { xDrive, xTrans, xFuzz, xDrvMix, xChoRate, xChoDepth, xChoMix, xDlyType, xDlyDiv, xDlyFb, xDlyTone, xDlyWide, xDlyMod, xDlyDuck, xDlyShim, xDlyShift, xDlyMix,
-           xRevType, xRevSize, xRevDecay, xRevDamp, xRevPre, xRevMod, xRevShim, xRevHp, xRevLp, xRevMix, xOpPr, xOpGn, xOpMix, xOtt, xDmAmt, xDmMix, xEq, FXN = xEq + 4 * 5 };
-constexpr int NP = P_FX + FXN;
+           xRevType, xRevSize, xRevDecay, xRevDamp, xRevPre, xRevMod, xRevShim, xRevHp, xRevLp, xRevMix, xOpPr, xOpGn, xOpMix, xOtt, xDmAmt, xDmMix,
+           xMTyA, xMFbA, xMWdA, xMNoA, xMTyB, xMRtB, xMDpB, xMFbB, xMWdB, xMNoB, xMMxB, xDlySync, xDlyMs, xDlyClr, xRevColor, xRevLevel, xRevSt, xRevShim2, xRevSt2, xRevSpec,
+           xLexMix, xLexMode, xLexBass, xLexX, xLexShape, xLexSpread, xLexDiff, xLexSpin, xLexWander, xLexEarly, xOpMode, xMbX1, xMbX2, xMbX3, xMbAtk, xMbRel, xMb, xLimPush = xMb + 16, xLimCeil,
+           xEq, EQB = 8, EQK = 10, FXN = xEq + EQB * EQK };
+enum EqK { qOn, qTy, qF, qG, qQ, qDy, qTh, qDg, qSa, qAm };
+constexpr int MORE = 5, NOFF = -25;   // extra notes per step; -25 means no note
+constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, NP = P_SST + STEPS;
 inline int op (int i, int k) { return P_OP + i * OPN + k; }
 inline int route (int from, int to) { return P_ROUTE + from * OPS + to; }   // from == to is the operator's own feedback
 inline int eg (int e, int k) { return P_EG + e * EGN + k; }
 inline int lfo (int l, int k) { return P_LFO + l * LFN + k; }
 inline int mat (int s, int k) { return P_MAT + s * 4 + k; }
 inline int step (int s, int k) { return P_STEP + s * 4 + k; }
+inline int stepNote (int s, int n) { return n == 0 ? P_STEP + s * 4 + 1 : P_XN + s * MORE + n - 1; }   // up to six notes
+inline int stepStart (int s) { return P_SST + s; }
 inline int lane (int l, int s) { return P_LANE + l * STEPS + s; }
 inline int fx (int k) { return P_FX + k; }
-inline int eqp (int b, int k) { return P_FX + xEq + b * 5 + k; }
+inline int eqp (int b, int k) { return P_FX + xEq + b * EQK + k; }
+inline int mbp (int b, int k) { return P_FX + xMb + b * 4 + k; }   // threshold, ratio, gain, limit
 
 enum Unit { U_PCT, U_NUM, U_INT, U_TIME, U_CUT, U_HZ, U_CENT, U_SEMI, U_LFO, U_PAN, U_DB, U_MS, U_BI, U_RATIO, U_X, U_FHZ };
 struct Info { std::string id, name, tip; float mn = 0, mx = 1, def = 0; bool integer = false; Unit unit = U_PCT; std::vector<std::string> ch; bool autom = true; };
@@ -175,6 +183,8 @@ inline const std::vector<Info>& table()
             c (step (s, 0), p + "o", n + "On", OO, 1, "Plays or skips this step.");
             f (step (s, 1), p + "p", n + "Pitch", -24, 24, 0, U_SEMI, "Pitch of this step compared with the held keys.");
             f (step (s, 2), p + "v", n + "Velocity", 0, 1, .8f, U_PCT, "Loudness of this step."); v[(size_t) step (s, 1)].integer = true;
+            for (int k = 1; k <= MORE; ++k) { f (stepNote (s, k), p + "n" + std::to_string (k + 1), n + "Note " + std::to_string (k + 1), NOFF, 24, NOFF, U_SEMI, "Extra note of this step, for chords. The lowest position is off."); v[(size_t) stepNote (s, k)].integer = true; }
+            f (stepStart (s), p + "t", n + "Start", 0, .9f, 0, U_PCT, "Starts this step later, as a share of the step. Good for a lazy or flammed feel.");
             f (step (s, 3), p + "g", n + "Length", .1f, 2, 1, U_X, "Note length of this step, multiplied with Gate.");
         }
         for (int l = 0; l < LANES; ++l) for (int s = 0; s < STEPS; ++s) f (lane (l, s), "n" + std::to_string (l + 1) + "_" + std::to_string (s + 1), "Lane " + std::to_string (l + 1) + " Step " + std::to_string (s + 1), 0, 1, 0, U_PCT, "Motion value. Use Lane " + std::to_string (l + 1) + " as a source on the MATRIX page.");
@@ -182,9 +192,9 @@ inline const std::vector<Info>& table()
         f (fx (xTrans), "xtrans", "Transistor", 0, 1, 0, U_PCT, "Heavier, slightly lopsided saturation with more low end weight.");
         f (fx (xFuzz), "xfuzz", "Fuzz", 0, 1, 0, U_PCT, "Dirty and loud. Above 80% it gets nasty on purpose.");
         f (fx (xDrvMix), "xdmix", "Drive Mix", 0, 1, 1, U_PCT, "Blend of driven and clean sound.");
-        f (fx (xChoRate), "xcrate", "Chorus Rate", 0, 1, .35f, U_PCT, "Speed of the chorus.");
-        f (fx (xChoDepth), "xcdep", "Chorus Depth", 0, 1, .5f, U_PCT, "How far the chorus swings.");
-        f (fx (xChoMix), "xcmix", "Chorus Mix", 0, 1, 0, U_PCT, "Amount of chorus. Zero is off.");
+        f (fx (xChoRate), "xcrate", "Motion A Rate", 0, 1, .35f, U_PCT, "Speed of the effect in slot A.");
+        f (fx (xChoDepth), "xcdep", "Motion A Depth", 0, 1, .5f, U_PCT, "How far the effect in slot A moves.");
+        f (fx (xChoMix), "xcmix", "Motion A Mix", 0, 1, 0, U_PCT, "Amount of the effect in slot A. Zero is off.");
         c (fx (xDlyType), "xdtype", "Delay Type", "Studio|Tape|Pong|Mod|Reverse", 2, "Character of the echoes.");
         c (fx (xDlyDiv), "xddiv", "Delay Time", "1/16|1/8|1/8.|1/4|1/4.|1/2|1 bar|2 bars|4 bars", 2, "Echo time, locked to the tempo.");
         f (fx (xDlyFb), "xdfb", "Delay Repeat", 0, 1, .35f, U_PCT, "How many echoes follow.");
@@ -195,7 +205,7 @@ inline const std::vector<Info>& table()
         f (fx (xDlyShim), "xdshim", "Delay Shimmer", 0, 1, 0, U_PCT, "Feeds a pitch shifted copy back into the echoes.");
         f (fx (xDlyShift), "xdshift", "Shimmer Pitch", -12, 12, 12, U_SEMI, "Pitch of the shimmer copy."); v[(size_t) fx (xDlyShift)].integer = true;
         f (fx (xDlyMix), "xdlmix", "Delay Mix", 0, 1, 0, U_PCT, "Amount of delay. Zero is off.");
-        c (fx (xRevType), "xrtype", "Reverb Type", "Plate|Hall|Velvet|Room|Chamber|Arena", 1, "The kind of space.");
+        c (fx (xRevType), "xrtype", "Reverb Type", "Plate|Hall|Velvet|Room|Chamber|Arena|Spring|Gated|Reverse", 1, "The kind of space.");
         f (fx (xRevSize), "xrsize", "Reverb Size", .3f, 1.5f, 1, U_X, "Size of the space.");
         f (fx (xRevDecay), "xrdec", "Reverb Decay", 0, 1, .55f, U_PCT, "How long the tail rings.");
         f (fx (xRevDamp), "xrdamp", "Reverb Damp", .5f, 1, .82f, U_CUT, "Highs above this fade first.");
@@ -209,17 +219,40 @@ inline const std::vector<Info>& table()
         f (fx (xOpGn), "xogn", "Opto Gain", 0, 100, 50, U_INT, "Level after the leveller. 50 is neutral.");
         f (fx (xOpMix), "xomix", "Opto Mix", 0, 1, 0, U_PCT, "Amount of levelling. Zero is off.");
         f (fx (xOtt), "xott", "Upward Squeeze", 0, 1, 0, U_PCT, "Three band squeeze that lifts quiet detail. Big, bright and modern.");
-        f (fx (xDmAmt), "xdmamt", "Multiband Amount", 0, 1, .5f, U_PCT, "Pushes all four bands harder.");
+        f (fx (xDmAmt), "xdmamt", "Multiband Amount", 0, 1, .5f, U_PCT, "Lowers the threshold of all four bands at once: more squeeze, more loudness.");
         f (fx (xDmMix), "xdmmix", "Multiband Mix", 0, 1, 0, U_PCT, "Blend of the four band compressor. Zero is off.");
-        const float efr[4] = { .2f, .42f, .67f, .87f };
-        for (int b = 0; b < 4; ++b)
+        const char* MT = "Ensemble|Chorus|Flanger|Phaser|Tremolo|Pan|Rotary|Vibrato|Detune"; const char* mtip = "Which effect this slot runs. Ensemble is our four-tap string machine chorus, the rest come from Purrrverb.";
+        for (int k = 0; k < 2; ++k)
+        {
+            const std::string p = k ? "xb" : "xa", n = k ? "Motion B " : "Motion A "; c (fx (k ? xMTyB : xMTyA), p + "type", n + "Type", MT, k ? 3 : 0, mtip);
+            if (k) { f (fx (xMRtB), p + "rate", n + "Rate", 0, 1, .3f, U_PCT, "Speed of the effect in slot B."); f (fx (xMDpB), p + "dep", n + "Depth", 0, 1, .5f, U_PCT, "How far the effect in slot B moves."); f (fx (xMMxB), p + "mix", n + "Mix", 0, 1, 0, U_PCT, "Amount of the effect in slot B. Zero is off."); }
+            f (fx (k ? xMFbB : xMFbA), p + "fb", n + "Feedback", -1, 1, 0, U_BI, "Feeds the effect back into itself. Sharpens flangers and phasers.");
+            f (fx (k ? xMWdB : xMWdA), p + "wid", n + "Width", 0, 1, .7f, U_PCT, "Stereo width of the movement.");
+            f (fx (k ? xMNoB : xMNoA), p + "num", n + "Voices", 1, 7, 3, U_INT, "Voices for Chorus and Detune, notches for the Phaser (1 to 2: four stages, 3 to 5: eight, 6 to 7: twelve).");
+        }
+        c (fx (xDlySync), "xdsync", "Delay Clock", "Tempo|Free", 0, "Tempo uses note lengths, Free uses milliseconds.");
+        f (fx (xDlyMs), "xdms", "Delay Free Time", 1, 2000, 350, U_MS, "Echo time in Free mode.");
+        c (fx (xDlyClr), "xdclr", "Clear Echoes", "Never|New note|Beat|Bar|2 bars|4 bars", 0, "Wipes old echoes on a new note or on the grid, for tidy or gated delays.");
+        f (fx (xRevColor), "xrcol", "Reverb Color", -1, 1, 0, U_BI, "Dark to bright tilt of the Velvet type.");
+        f (fx (xRevLevel), "xrlev", "Reverb Level", 0, 2, 1, U_PCT, "Loudness of the reverb alone.");
+        f (fx (xRevSt), "xrsh1", "Shimmer Pitch", -12, 24, 12, U_SEMI, "Pitch of the first shimmer voice."); f (fx (xRevShim2), "xrshim2", "Shimmer 2", 0, 1, 0, U_PCT, "Second shimmer voice in the tail."); f (fx (xRevSt2), "xrsh2", "Shimmer 2 Pitch", -12, 24, 7, U_SEMI, "Pitch of the second shimmer voice. A fifth above the first sounds huge.");
+        v[(size_t) fx (xRevSt)].integer = v[(size_t) fx (xRevSt2)].integer = true;
+        f (fx (xRevSpec), "xrspec", "Reverb Shape", 0, 1, .5f, U_PCT, "Spring: tension. Gated: how long the gate stays open. Reverse: length of the backwards swell.");
+        f (fx (xLexMix), "xlmix", "Lexicat Blend", 0, 1, 0, U_PCT, "From the chosen reverb (left) to our Lexicat (right). In between both play."); c (fx (xLexMode), "xlmode", "Lexicat Mode", "Hall|Random Hall|Plate|Chamber|Room", 0, "Lexicat's own rooms.");
+        f (fx (xLexBass), "xlbass", "Lexicat Bass", .2f, 2, 1, U_X, "Low end decay compared with the mids."); f (fx (xLexX), "xlx", "Lexicat Crossover", .2f, .7f, .466f, U_CUT, "Where bass ends and mids begin."); f (fx (xLexShape), "xlshape", "Lexicat Shape", 0, 1, .5f, U_PCT, "How the start of the tail builds up."); f (fx (xLexSpread), "xlspr", "Lexicat Spread", 0, 1, .5f, U_PCT, "How long that build-up lasts."); f (fx (xLexDiff), "xldiff", "Lexicat Diffusion", 0, 1, .7f, U_PCT, "Grainy to smooth."); f (fx (xLexSpin), "xlspin", "Lexicat Spin", 0, 1, .5f, U_PCT, "Speed of the movement in the tail."); f (fx (xLexWander), "xlwan", "Lexicat Wander", 0, 1, .5f, U_PCT, "Depth of the movement in the tail."); f (fx (xLexEarly), "xlear", "Lexicat Early", 0, 1, .5f, U_PCT, "Level of the first reflections.");
+        c (fx (xOpMode), "xomode", "Opto Mode", "Compress|Limit", 0, "Compress is gentle (about 3:1), Limit is firm (about 10:1).");
+        f (fx (xMbX1), "xmx1", "Multiband Split 1", .1f, .45f, .2507f, U_CUT, "Border between low and low mid."); f (fx (xMbX2), "xmx2", "Multiband Split 2", .45f, .72f, .6123f, U_CUT, "Border between low mid and high mid."); f (fx (xMbX3), "xmx3", "Multiband Split 3", .72f, .97f, .87f, U_CUT, "Border between high mid and high.");
+        f (fx (xMbAtk), "xmatk", "Multiband Attack", .1f, 4, 1, U_X, "Makes all four attack times shorter or longer. More lets the hits through."); f (fx (xMbRel), "xmrel", "Multiband Release", .1f, 4, 1, U_X, "Makes all four release times shorter or longer.");
+        { const char* bn[4] = { "Low", "Low Mid", "High Mid", "High" }; const float ra[4] = { .79f, .78f, .65f, .83f }; for (int b = 0; b < 4; ++b) { const std::string p = "xm" + std::to_string (b + 1), n = std::string ("MB ") + bn[b] + " "; f (mbp (b, 0), p + "t", n + "Threshold", -48, 0, -20, U_DB, "Above this level the band gets squeezed. Drag the line in the display too."); f (mbp (b, 1), p + "r", n + "Squeeze", 0, 1, ra[b], U_PCT, "How firmly the band is held. 50% is 2:1, 75% is 4:1, 100% stops it dead."); f (mbp (b, 2), p + "g", n + "Gain", -12, 12, 0, U_DB, "Level of the band after the squeeze."); f (mbp (b, 3), p + "l", n + "Limit", -24, 0, 0, U_DB, "The band's own limiter: nothing in this band gets louder than this."); } }
+        f (fx (xLimPush), "xlpush", "Limiter Push", 0, 18, 0, U_DB, "Drives the sound into the final limiter for loudness."); f (fx (xLimCeil), "xlceil", "Limiter Ceiling", -6, -.3f, -.3f, U_DB, "The loudest peak that can leave the synth.");
+        const float efr[EQB] = { .2f, .42f, .67f, .87f, .08f, .55f, .77f, .95f }; const int ety[EQB] = { 1, 0, 0, 2, 3, 0, 0, 4 };
+        for (int b = 0; b < EQB; ++b)
         {
             const std::string p = "q" + std::to_string (b + 1), n = "EQ " + std::to_string (b + 1) + " ";
-            c (eqp (b, 0), p + "on", n + "On", OO, 0, "Switches this EQ band on or off.");
-            c (eqp (b, 1), p + "ty", n + "Type", "Peak|Low Shelf|High Shelf|Low Cut|High Cut|Notch", b == 0 ? 1 : b == 3 ? 2 : 0, "Shape of the band.");
-            f (eqp (b, 2), p + "f", n + "Freq", 0, 1, efr[b], U_CUT, "Centre of the band. Drag the dot on the curve.");
-            f (eqp (b, 3), p + "g", n + "Gain", -18, 18, 0, U_DB, "Boost or cut.");
-            f (eqp (b, 4), p + "q", n + "Q", .2f, 8, 1, U_NUM, "Low is wide, high is narrow.");
+            c (eqp (b, qOn), p + "on", n + "On", OO, 0, "Switches this EQ band on or off."); c (eqp (b, qTy), p + "ty", n + "Type", "Peak|Low Shelf|High Shelf|Low Cut|High Cut|Notch|Formant", ety[b], "Shape of the band. Formant is two linked peaks, like a vowel.");
+            f (eqp (b, qF), p + "f", n + "Freq", 0, 1, efr[b], U_CUT, "Centre of the band. Drag the dot on the curve."); f (eqp (b, qG), p + "g", n + "Gain", -18, 18, 0, U_DB, "Boost or cut."); f (eqp (b, qQ), p + "q", n + "Q", .2f, 12, 1, U_NUM, "Low is wide, high is narrow.");
+            c (eqp (b, qDy), p + "dy", n + "Dynamic", OO, 0, "The band moves from Gain to Dyn Gain when its own frequencies get loud. Tames harsh notes only when they happen. Works on peaks, shelves and formants."); f (eqp (b, qTh), p + "th", n + "Threshold", -60, 0, -24, U_DB, "Level where the dynamic part starts."); f (eqp (b, qDg), p + "dg", n + "Dyn Gain", -18, 18, -6, U_DB, "Gain the band moves to when it gets loud.");
+            c (eqp (b, qSa), p + "sa", n + "Saturation", "Off|Tape|Tube|Transistor|Hard|Soft|Fat Cat", 0, "Adds colour only to what this band lets through. The level stays the same."); f (eqp (b, qAm), p + "am", n + "Sat Amount", 0, 1, .3f, U_PCT, "How hot the band's saturation runs.");
         }
         return v;
     }();
@@ -243,7 +276,7 @@ inline std::string format (int i, float v)
         case U_LFO: return fmtHz (lfoHz (v));
         case U_HZ: return fmtHz (v);
         case U_CENT: std::snprintf (b, 40, "%+.1f ct", v); break;
-        case U_SEMI: std::snprintf (b, 40, "%+.0f st", v); break;
+        case U_SEMI: if (v < -24.5f && i >= P_XN) return "Off"; std::snprintf (b, 40, "%+.0f st", v); break;
         case U_PAN: if (std::fabs (v) < .005f) return "C"; std::snprintf (b, 40, "%.0f%s", std::fabs (v) * 100, v < 0 ? "L" : "R"); break;
         case U_DB: std::snprintf (b, 40, "%+.1f dB", v); break;
         case U_MS: std::snprintf (b, 40, "%.0f ms", v); break;
@@ -254,7 +287,10 @@ inline std::string format (int i, float v)
 }
 
 // ---------- sounds as text: only what differs from the start values ----------
-struct Patch { float p[NP]; Patch() { init(); } void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
+struct Patch   // kept on the heap: the factory list makes a hundred of these and plugin hosts have small stacks
+{
+    std::vector<float> mem; float* p; Patch() : mem ((size_t) NP), p (mem.data()) { init(); } Patch (const Patch& o) : mem (o.mem), p (mem.data()) {} Patch& operator= (const Patch& o) { mem = o.mem; p = mem.data(); return *this; }
+    void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
 inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND; }   // belongs to the plugin, not to a sound
 inline std::string toText (const float* p) { std::string s; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && std::fabs (p[i] - t[(size_t) i].def) > 1e-5f) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
 inline void fromText (const std::string& s, float* p)   // unknown names and bad numbers are ignored

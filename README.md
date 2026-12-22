@@ -4,14 +4,17 @@ A free, open source six operator synthesizer by Studio 87, for Linux, Windows an
 
 ![Meowdulator](docs/screenshot.png)
 
-- Six operators, each with nine modes: FM, Ring, Filter, Filter FM, Fold, Comb, Crush, Drive, Phaser
-- 18 waves, wave bend, ratio or fixed pitch, six stage envelope with loop, velocity and key scale per operator
-- Patch map: draw any routing you like, loops included, or start from 40 templates
+- Six operators, each with twelve modes: FM, Ring, Filter, Filter FM, Fold, Comb, Crush, Drive, Phaser, EQ, Echo, Shaper
+- 24 waves, wave bend, ratio or fixed pitch, six stage envelope with loop, velocity, keyboard scaling with a centre key and envelope key tracking per operator
+- Patch map: draw any routing you like, loops included. 40 ready made algorithms, 40 classic ones by number, and your own: save, rename, delete, share. The ready made ones can always be brought back
+- Imports classic six operator banks (.syx, as used by the DX7 family and Dexed) and opsix programs (.op6program, .op6lib). Drop the files on the window
 - Nine filter types, three more envelopes, three LFOs, 12 slot matrix, four macros
 - Arpeggiator plus 16 step sequencer with four motion lanes
 - Steps hold up to six notes, with a chord drawing tool
-- FX chain: drive trio, 8 band EQ trio (EQ, dynamics and saturation per band, with analyzer, scope and stereo view), opto, two motion slots with nine effects, five delays, nine reverbs plus dual shimmer and Lexicat, upward squeeze, MultiPaw multiband compressor and limiter, final limiter
-- Right click any knob to modulate it, press Play to hear a riff while you tweak
+- FX chain: drive trio, 8 band EQ trio (EQ, dynamics and saturation per band, with analyzer, scope and stereo view), opto, two motion slots with nine effects, five delays, nine reverbs plus dual shimmer and Lexicat, upward squeeze, MultiPaw multiband compressor and limiter, final limiter. Every effect has a light to switch it, its own preset list (102 in all) and room for your own
+- Master Out with a clean safety limiter that leaves the sound untouched until a peak would go over
+- Tuning: equal, six historic and just ones, your own, or a twelve note .scl file
+- Right click any knob to modulate it, press Play for one of 14 melodies while you tweak (right click Play to choose)
 - 98 sounds, dice with choices, undo, import and export
 
 [Play it in the browser](https://speakingcolors.github.io/Meowdulator/play.html), read the [manual](docs/Meowdulator-manual.pdf).
@@ -20,6 +23,9 @@ A free, open source six operator synthesizer by Studio 87, for Linux, Windows an
 `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build`
 
 The engine (`core/`) and the window (`ui/`) are plain C++ and are shared by the plugin (`src/`) and the web page (`web/`), so both always look and sound the same.
-Checks: `tools/stress.cpp`, `tools/alias.cpp`, `tools/level.cpp`.
+Checks: `tools/stress.cpp`, `tools/features.cpp`, `tools/alias.cpp`, `tools/level.cpp`.
+
+The level and rate tables used to read DX7 files come from Google's music-synthesizer-for-android (Apache License 2.0).
+Not affiliated with or endorsed by Yamaha, KORG or the Dexed project; their names only say which files can be read.
 
 Licence: AGPL-3.0-or-later. Lettering: Barlow Condensed (SIL OFL). Collects nothing, never goes online.

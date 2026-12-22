@@ -30,7 +30,10 @@ enum FxP { xDrive, xTrans, xFuzz, xDrvMix, xChoRate, xChoDepth, xChoMix, xDlyTyp
            xEq, EQB = 8, EQK = 10, FXN = xEq + EQB * EQK };
 enum EqK { qOn, qTy, qF, qG, qQ, qDy, qTh, qDg, qSa, qAm };
 constexpr int MORE = 5, NOFF = -25;   // extra notes per step; -25 means no note
-constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, NP = P_SST + STEPS;
+constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, NP = P_XON + 9;
+enum OxP { oxTy, oxKN, oxKL, oxKH, oxRK, oxEG };   // later additions per operator, kept at the end so old ids stay put
+inline int ox (int i, int k) { return P_OX + i * OXN + k; }
+enum XOn { onDrive, onEq, onOpto, onMotA, onMotB, onDelay, onReverb, onUp, onPaw };
 inline int op (int i, int k) { return P_OP + i * OPN + k; }
 inline int route (int from, int to) { return P_ROUTE + from * OPS + to; }   // from == to is the operator's own feedback
 inline int eg (int e, int k) { return P_EG + e * EGN + k; }
@@ -44,12 +47,12 @@ inline int fx (int k) { return P_FX + k; }
 inline int eqp (int b, int k) { return P_FX + xEq + b * EQK + k; }
 inline int mbp (int b, int k) { return P_FX + xMb + b * 4 + k; }   // threshold, ratio, gain, limit
 
-enum Unit { U_PCT, U_NUM, U_INT, U_TIME, U_CUT, U_HZ, U_CENT, U_SEMI, U_LFO, U_PAN, U_DB, U_MS, U_BI, U_RATIO, U_X, U_FHZ };
+enum Unit { U_PCT, U_NUM, U_INT, U_TIME, U_CUT, U_HZ, U_CENT, U_SEMI, U_LFO, U_PAN, U_DB, U_MS, U_BI, U_RATIO, U_X, U_FHZ, U_NOTE, U_KS };
 struct Info { std::string id, name, tip; float mn = 0, mx = 1, def = 0; bool integer = false; Unit unit = U_PCT; std::vector<std::string> ch; bool autom = true; };
 
 inline std::vector<std::string> split (const char* s) { std::vector<std::string> v; std::string c; for (; *s; ++s) if (*s == '|') { v.push_back (c); c.clear(); } else c += *s; v.push_back (c); return v; }
-#define MD_MODES "FM|Ring|Filter|Filter FM|Fold|Comb|Crush|Drive|Phaser"
-#define MD_WAVES "Sine|Triangle|Saw|Square|Pulse 25|Half Sine|Full Sine|Organ|Hollow|Bell|Glass|Aah|Meow|Saw 5|Square 3|Sine 8-bit|Noise|Pitched Noise"
+#define MD_MODES "FM|Ring|Filter|Filter FM|Fold|Comb|Crush|Drive|Phaser|EQ|Echo|Shaper"
+#define MD_WAVES "Sine|Triangle|Saw|Square|Pulse 25|Half Sine|Full Sine|Organ|Hollow|Bell|Glass|Aah|Meow|Saw 5|Square 3|Sine 8-bit|Noise|Pitched Noise|Twin Sine|Fifth|Pulse 12|Ooh|Quarter Sine|Pink Noise"
 #define MD_DIVS "4 bars|2 bars|1 bar|1/2|1/4|1/4T|1/8|1/8T|1/16|1/16T|1/32"
 #define MD_SRCS "None|EG Filter|EG Pitch|EG Mod|LFO 1|LFO 2|LFO 3|Velocity|Key|Mod Wheel|Aftertouch|Bend|Random|Lane 1|Lane 2|Lane 3|Lane 4|Macro 1|Macro 2|Macro 3|Macro 4"
 #define MD_DSTS "None|Pitch|Op 1 Pitch|Op 2 Pitch|Op 3 Pitch|Op 4 Pitch|Op 5 Pitch|Op 6 Pitch|Op 1 Level|Op 2 Level|Op 3 Level|Op 4 Level|Op 5 Level|Op 6 Level|Op 1 Bend|Op 2 Bend|Op 3 Bend|Op 4 Bend|Op 5 Bend|Op 6 Bend|Op 1 Tone|Op 2 Tone|Op 3 Tone|Op 4 Tone|Op 5 Tone|Op 6 Tone|FM Amount|Feedback|Cutoff|Resonance|Volume|Pan|LFO 1 Rate|LFO 2 Rate|LFO 3 Rate|Unison Detune|FX Drive|FX Chorus|FX Delay|FX Reverb"
@@ -75,7 +78,7 @@ inline const std::vector<Info>& table()
         {
             const std::string p = "o" + std::to_string (i + 1), n = "Op " + std::to_string (i + 1) + " ";
             c (op (i, oOn), p + "on", n + "On", OO, 1, "Switches this operator on or off.");
-            c (op (i, oMode), p + "mode", n + "Mode", MD_MODES, 0, "What this operator does with whatever is patched into it. FM bends its phase, Ring multiplies, Filter runs it through a filter that follows the note, Filter FM shakes that filter at audio speed, Fold wraps the wave over itself, Comb is a tuned string-like resonator, Crush lowers rate and bits, Drive saturates, Phaser moves notches through the sound.");
+            c (op (i, oMode), p + "mode", n + "Mode", MD_MODES, 0, "What this operator does with whatever is patched into it. FM bends its phase, Ring multiplies, Filter runs it through a filter that follows the note, Filter FM shakes that filter at audio speed, Fold wraps the wave over itself, Comb is a tuned string-like resonator, Crush lowers rate and bits, Drive saturates, Phaser moves notches through the sound, EQ lifts or cuts around the note, Echo repeats it within milliseconds, Shaper bends it through a curve.");
             c (op (i, oWave), p + "wave", n + "Wave", MD_WAVES, 0, "The operator's own waveform. Noise ignores pitch; Pitched Noise follows it.");
             f (op (i, oBend), p + "bend", n + "Bend", 0, 1, 0, U_PCT, "Squeezes the first half of the wave. Adds harmonics to a sine and works as pulse width on a square.");
             f (op (i, oCoarse), p + "crs", n + "Ratio", 0, 32, 1, U_RATIO, "Frequency compared with the played note. Whole numbers stay in tune. The first position is one octave down.");
@@ -122,7 +125,7 @@ inline const std::vector<Info>& table()
         f (P_FMAMT, "fmamt", "FM Amount", 0, 2, 1, U_PCT, "Scales every cable between operators at once. The quickest way from soft to wild.");
         f (P_GATK, "gatk", "Attack All", -1, 1, 0, U_BI, "Moves the attack of every operator at once.");
         f (P_GDEC, "gdec", "Decay All", -1, 1, 0, U_BI, "Moves the decay and release of every operator at once. The fastest way from pluck to pad.");
-        f (P_VOL, "vol", "Volume", 0, 1, .7f, U_PCT, "Output level, before the safety limiter.");
+        f (P_VOL, "vol", "Volume", 0, 1, .7f, U_PCT, "Level of the sound going into the effects. For the final loudness use Master Out beside the meter.");
         f (P_TRIM, "trim", "Sound Trim", -24, 24, 0, U_DB, "Level match of this sound."); v[P_TRIM].autom = false;
         f (P_TUNE, "tune", "Master Tune", -100, 100, 0, U_CENT, "Tunes the whole synth in cents.");
         c (P_QUAL, "qual", "Quality", "Normal 2x|High 4x", 0, "Internal oversampling. High keeps extreme FM cleaner and uses about twice the CPU."); v[P_QUAL].autom = false;
@@ -190,7 +193,7 @@ inline const std::vector<Info>& table()
         for (int l = 0; l < LANES; ++l) for (int s = 0; s < STEPS; ++s) f (lane (l, s), "n" + std::to_string (l + 1) + "_" + std::to_string (s + 1), "Lane " + std::to_string (l + 1) + " Step " + std::to_string (s + 1), 0, 1, 0, U_PCT, "Motion value. Use Lane " + std::to_string (l + 1) + " as a source on the MATRIX page.");
         f (fx (xDrive), "xdrive", "Drive", 0, 1, 0, U_PCT, "Smooth tube-like saturation, level matched.");
         f (fx (xTrans), "xtrans", "Transistor", 0, 1, 0, U_PCT, "Heavier, slightly lopsided saturation with more low end weight.");
-        f (fx (xFuzz), "xfuzz", "Fuzz", 0, 1, 0, U_PCT, "Dirty and loud. Above 80% it gets nasty on purpose.");
+        f (fx (xFuzz), "xfuzz", "Fuzz", 0, 1, 0, U_PCT, "Dirty and loud. Above 50% it gets nasty on purpose.");
         f (fx (xDrvMix), "xdmix", "Drive Mix", 0, 1, 1, U_PCT, "Blend of driven and clean sound.");
         f (fx (xChoRate), "xcrate", "Motion A Rate", 0, 1, .35f, U_PCT, "Speed of the effect in slot A.");
         f (fx (xChoDepth), "xcdep", "Motion A Depth", 0, 1, .5f, U_PCT, "How far the effect in slot A moves.");
@@ -254,6 +257,25 @@ inline const std::vector<Info>& table()
             c (eqp (b, qDy), p + "dy", n + "Dynamic", OO, 0, "The band moves from Gain to Dyn Gain when its own frequencies get loud. Tames harsh notes only when they happen. Works on peaks, shelves and formants."); f (eqp (b, qTh), p + "th", n + "Threshold", -60, 0, -24, U_DB, "Level where the dynamic part starts."); f (eqp (b, qDg), p + "dg", n + "Dyn Gain", -18, 18, -6, U_DB, "Gain the band moves to when it gets loud.");
             c (eqp (b, qSa), p + "sa", n + "Saturation", "Off|Tape|Tube|Transistor|Hard|Soft|Fat Cat", 0, "Adds colour only to what this band lets through. The level stays the same."); f (eqp (b, qAm), p + "am", n + "Sat Amount", 0, 1, .3f, U_PCT, "How hot the band's saturation runs.");
         }
+        const char* tyT = "The flavour of the mode: low, high, band or notch for the filters, normal or hollow for Comb, warm or hard for Drive, peak or shelf for EQ, four curves for Shaper.";
+        for (int i = 0; i < OPS; ++i)
+        {
+            const std::string p = "o" + std::to_string (i + 1), n = "Op " + std::to_string (i + 1) + " ";
+            c (ox (i, oxTy), p + "ty", n + "Flavour", "A|B|C|D", 0, tyT);
+            f (ox (i, oxKN), p + "kn", n + "Key Centre", 0, 127, 60, U_NOTE, "The key where Key Left and Key Right do nothing. Away from it they take over."); v[(size_t) ox (i, oxKN)].integer = true;
+            f (ox (i, oxKL), p + "kl", n + "Key Left", -1, 1, 0, U_KS, "Level change below the centre key, in dB per octave. Up to 24 dB either way.");
+            f (ox (i, oxKH), p + "kh", n + "Key Right", -1, 1, 0, U_KS, "Level change above the centre key, in dB per octave. Negative values keep high notes soft.");
+            f (ox (i, oxRK), p + "rk", n + "Env Key", 0, 1, .25f, U_PCT, "How much faster the envelope runs on higher keys, like the strings of a piano. At 100% it is twice as fast per octave.");
+            c (ox (i, oxEG), p + "et", n + "Env Type", "Smooth|Decibel", 0, "Smooth uses the Curve knob. Decibel falls evenly in dB and reacts to velocity like the classic digital synths; imported DX sounds use it.");
+        }
+        f (P_TRANS, "trans", "Transpose", -24, 24, 0, U_SEMI, "Shifts the whole sound in semitones."); v[P_TRANS].integer = true;
+        c (P_FBR, "fbr", "Feedback Range", "Normal|Wide", 0, "Wide lets feedback go two and a half times further, into full noise.");
+        c (P_SCALE, "scale", "Tuning", "Equal|Just|Pythagorean|Meantone|Werckmeister|Kirnberger|Rast|Your own", 0, "How the twelve notes are tuned. Equal is normal tuning. The others make chords purer in some keys.");
+        c (P_SROOT, "sroot", "Tuning Root", "C|C#|D|D#|E|F|F#|G|G#|A|A#|B", 0, "The key the tuning is built on.");
+        for (int k = 0; k < 12; ++k) f (P_SCT + k, "sc" + std::to_string (k + 1), "Tuning Degree " + std::to_string (k + 1), -100, 100, 0, U_CENT, "Your own tuning: cents away from normal for this step above the root.");
+        f (P_MOUT, "mout", "Master Out", -60, 12, 0, U_DB, "The very last volume, after all effects. It never changes the tone. Double click for 0 dB."); v[P_MOUT].def = 0;
+        c (P_SAFE, "safe", "Safety Limiter", OO, 1, "A clean limiter after Master Out. It does nothing until a peak would pass 0 dB, then it dips just enough and lets go smoothly.");
+        { const char* bn[9] = { "Drive", "EQ", "Opto", "Motion A", "Motion B", "Delay", "Reverb", "Upward", "MultiPaw" }; for (int k = 0; k < 9; ++k) c (P_XON + k, "xon" + std::to_string (k + 1), std::string (bn[k]) + " On", OO, 1, "Switches this effect on or off without losing its settings."); }
         return v;
     }();
     return t;
@@ -276,10 +298,12 @@ inline std::string format (int i, float v)
         case U_LFO: return fmtHz (lfoHz (v));
         case U_HZ: return fmtHz (v);
         case U_CENT: std::snprintf (b, 40, "%+.1f ct", v); break;
-        case U_SEMI: if (v < -24.5f && i >= P_XN) return "Off"; std::snprintf (b, 40, "%+.0f st", v); break;
+        case U_SEMI: if (v < -24.5f && i >= P_XN && i < P_SST) return "Off"; std::snprintf (b, 40, "%+.0f st", v); break;
         case U_PAN: if (std::fabs (v) < .005f) return "C"; std::snprintf (b, 40, "%.0f%s", std::fabs (v) * 100, v < 0 ? "L" : "R"); break;
         case U_DB: std::snprintf (b, 40, "%+.1f dB", v); break;
         case U_MS: std::snprintf (b, 40, "%.0f ms", v); break;
+        case U_NOTE: { static const char* nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }; const int n = (int) std::lround (v); std::snprintf (b, 40, "%s%d", nn[n % 12], n / 12 - 1); break; }
+        case U_KS: std::snprintf (b, 40, "%+.1f dB", v * 24); break;
         case U_RATIO: return v < .5f ? "0.5" : std::to_string ((int) std::lround (v));
         default: std::snprintf (b, 40, "%.2f", v);
     }
@@ -291,7 +315,7 @@ struct Patch   // kept on the heap: the factory list makes a hundred of these an
 {
     std::vector<float> mem; float* p; Patch() : mem ((size_t) NP), p (mem.data()) { init(); } Patch (const Patch& o) : mem (o.mem), p (mem.data()) {} Patch& operator= (const Patch& o) { mem = o.mem; p = mem.data(); return *this; }
     void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
-inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND; }   // belongs to the plugin, not to a sound
+inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE; }   // belongs to the plugin, not to a sound
 inline std::string toText (const float* p) { std::string s; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && std::fabs (p[i] - t[(size_t) i].def) > 1e-5f) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
 inline void fromText (const std::string& s, float* p)   // unknown names and bad numbers are ignored
 {
@@ -314,6 +338,39 @@ inline const std::vector<Algo>& algos()
         { "Ring Trio", "2>1 3>1 5>4 =146 *5" }, { "Lead Pair", "3>1 4>1 5>2 6>2 =12 *4 *6" }, { "Sub Purr", "3>2 4>3 5>4 =126 *5" }, { "Pounce", "6>1 5>1 4>5 3>4 =12 *6" },
         { "Nest", "6>4 6>5 5>4 4>2 4>3 =123 *6" }, { "Scratch", "2>1 3>1 3>2 4>2 4>3 5>4 6>4 =1 *6" }, { "Kick Drum", "2>1 4>3 =135 6>5 *4 *6" }, { "Bell Tree", "2>1 3>1 5>4 6>5 =14 *3" },
         { "Parallel Chain", "2>1 4>2 6>4 3>1 5>3 =1 *6 *5" }, { "Heard Chain", "6>5 5>4 4>3 3>2 2>1 =135 *6" }, { "All Together", "6>5 5>4 4>3 3>2 2>1 =123456" }, { "Purr Engine", "2>1 3>2 2>3 5>4 6>5 5>6 =14" } };
+    return a;
+}
+// Reads "2>1:80 =1:100 *6:25" style wiring. The number after the colon is the depth in percent; without it a cable is fully on.
+inline bool routesFrom (const char* s, float* r36, float* out6)
+{
+    std::fill (r36, r36 + 36, 0.f); for (int i = 0; i < 6; ++i) out6[i] = 0; int n = 0;
+    auto dg = [] (char c) { return c >= '1' && c <= '6' ? c - '1' : -1; };
+    while (*s)
+    {
+        if (*s == ' ') { ++s; continue; } float* t[6]; int k = 0; float d = 1;
+        if (*s == '=') { ++s; while (dg (*s) >= 0) { if (k < 6) t[k++] = out6 + dg (*s); ++s; } }
+        else if (*s == '*') { const int a = dg (s[1]); if (a < 0) return false; t[k++] = r36 + a * 7; d = .25f; s += 2; }
+        else { const int a = dg (*s); if (a < 0 || s[1] != '>') return false; const int b = dg (s[2]); if (b < 0) return false; t[k++] = r36 + a * 6 + b; s += 3; }
+        if (*s == ':') { d = clampP (P_FMAMT, (float) std::atof (s + 1) / 100); d = std::min (1.f, d); ++s; while ((*s >= '0' && *s <= '9') || *s == '.') ++s; }
+        if (*s && *s != ' ') return false; for (int i = 0; i < k; ++i) *t[i] = d; n += k;
+    }
+    return n > 0;
+}
+inline std::string routesTo (const float* p)   // the present wiring of a sound as text
+{
+    std::string s; char b[24]; auto put = [&] (float v, const char* fmt, int a, int c) { if (v <= .001f) return; char h[12]; std::snprintf (h, 12, fmt, a + 1, c + 1); std::snprintf (b, 24, "%s:%.4g ", h, v * 100); s += b; };
+    for (int i = 0; i < 6; ++i) for (int j = 0; j < 6; ++j) if (i != j) put (p[route (i, j)], "%d>%d", i, j);
+    for (int i = 0; i < 6; ++i) put (p[op (i, oOut)], "=%d", i, 0); for (int i = 0; i < 6; ++i) put (p[route (i, i)], "*%d", i, 0); if (! s.empty()) s.pop_back(); return s;
+}
+// The 32 classic six operator wirings plus eight more that FM players know by number. Used by the import and the algorithm browser.
+inline const std::vector<const char*>& classicAlgos()
+{
+    static const std::vector<const char*> a = {
+        "2>1 6>5 5>4 4>3 =13 *6", "2>1 6>5 5>4 4>3 =13 *2", "3>2 2>1 6>5 5>4 =14 *6", "3>2 2>1 6>5 5>4 4>6 =14", "2>1 4>3 6>5 =135 *6", "2>1 4>3 6>5 5>6 =135", "2>1 6>5 5>3 4>3 =13 *6", "2>1 6>5 5>3 4>3 =13 *4",
+        "2>1 6>5 5>3 4>3 =13 *2", "3>2 2>1 5>4 6>4 =14 *3", "3>2 2>1 5>4 6>4 =14 *6", "2>1 4>3 5>3 6>3 =13 *2", "2>1 4>3 5>3 6>3 =13 *6", "2>1 5>4 6>4 4>3 =13 *6", "2>1 5>4 6>4 4>3 =13 *2", "2>1 4>3 3>1 6>5 5>1 =1 *6",
+        "2>1 4>3 3>1 6>5 5>1 =1 *2", "2>1 3>1 6>5 5>4 4>1 =1 *3", "3>2 2>1 6>4 6>5 =145 *6", "3>1 3>2 5>4 6>4 =124 *3", "3>1 3>2 6>4 6>5 =1245 *3", "2>1 6>3 6>4 6>5 =1345 *6", "3>2 6>4 6>5 =1245 *6", "6>3 6>4 6>5 =12345 *6",
+        "6>4 6>5 =12345 *6", "3>2 5>4 6>4 =124 *6", "3>2 5>4 6>4 =124 *3", "2>1 5>4 4>3 =136 *5", "4>3 6>5 =1235 *6", "5>4 4>3 =1236 *5", "6>5 =12345 *6", "=123456 *6",
+        "4>3 3>2 5>2 6>2 2>1 =1 *6", "3>2 2>1 4>3 5>4 6>5 5>6 =1", "2>1 3>1 5>4 6>4 =14 *6", "3>1 4>1 5>1 6>1 3>2 4>2 5>2 6>2 =12 *6", "4>3 6>5 3>1 5>1 3>2 5>2 =12 *6", "3>1 4>1 3>2 4>2 6>5 =125 *6", "5>1 5>2 5>3 5>4 6>1 6>2 6>3 6>4 =1234 *6", "6>5 5>1 5>2 5>3 5>4 =1234 *6" };
     return a;
 }
 inline void algoRoutes (int n, float* r36, float* out6)   // cables on or off

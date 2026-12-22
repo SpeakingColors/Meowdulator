@@ -369,7 +369,7 @@ private:
 inline double pAsym (double u, double nl) { return u >= 0 ? std::tanh (u) : nl * std::tanh (u / nl); }
 inline double purrShaper (double x, double drive, double xs, double fuzz)
 {
-    const double dn = sstep ((drive - 0.8) * 5), xn = sstep ((xs - 0.8) * 5), fn = sstep ((fuzz - 0.8) * 5); double y = x;
+    const double dn = sstep ((drive - 0.5) * 2), xn = sstep ((xs - 0.5) * 2), fn = sstep ((fuzz - 0.5) * 2); double y = x;   // the nasty range starts at half
     if (drive > 0.001) { y = std::tanh (x * (1 + drive * 5 + dn * 30)); if (dn > 0) y += dn * (std::tanh (y * (2 + 10 * dn)) - y); }
     if (xs > 0.001)
     {
@@ -545,7 +545,7 @@ public:
         la = std::max (8, (int) std::lround (0.0015 * sr)); limL.assign ((size_t) la, 0.0f); limR.assign ((size_t) la, 0.0f); limG.assign ((size_t) la, 1.0f); limMin.assign ((size_t) la, 1.0f);
         limPos = 0; limSum = la; limOut = 1; relC = 1 - std::exp (-1 / (0.08 * sr)); limGR = 0;
         first = true;
-        for (auto& x : mfx) x.prepare ((float) sr); { multipaw::MbcP q; q.linearPhase = false; q.sysLA = 1.5f; q.limOn = false; q.autoGain = false; q.on = false; mpaw.p = q; mpaw.prepare (sr); }
+        for (auto& x : mfx) x.prepare ((float) sr); { multipaw::MbcP q; q.linearPhase = false; q.sysLA = 1.5f; q.limOn = false; q.autoGain = false; q.on = false; mpaw.p = q; mpaw.prepare (sr); for (auto& x : pawD) x.assign ((size_t) std::max (64, mpaw.latencySamples() + 8), 0.f); pawI = 0; pawW = 0; otW = 0; }
     }
 
     // processes m samples in place; reads the FX parameters from S (smoothed here) and the tempo
@@ -603,7 +603,7 @@ public:
         rp.decay = sk.revDecay; rp.dampHz = sk.revDamp; rp.preDelayMs = sk.revPre; rp.size = sk.revSize; rp.modDepth = sk.revMod; rp.color = sk.revColor; rp.special = special;
         rp.bass = sk.lexBass; rp.xoverHz = sk.lexXover; rp.shape = sk.lexShape; rp.spread = sk.lexSpread; rp.diffusion = sk.lexDiff; rp.spin = sk.lexSpin; rp.wander = sk.lexWander; rp.early = sk.lexEarly; rp.lexMode = (int) sk.lexMode;
         rTail = revMix > 0.001 ? sr * 8 : std::max (0.0, rTail - m);
-        const bool otOn = ott > 0.001;
+        const bool otWant = S.ottAmt > 0.001 || ott > 0.001; if (snapFx) { snapFx = false; otW = otWant ? 1 : 0; pawW = pawWant ? 1 : 0; } if (otWant && otW <= 0) resetOtt(); const bool otOn = otWant || otW > 0; const double fadeK = 1 / (0.012 * sr);
         const bool dmOn = dmMix > 0.001; const double dmTh = -8 - 24 * sk.dmAmt, dmAmtB[4] = { sk.dmB1, sk.dmB2, sk.dmB3, sk.dmB4 }, dmOutG = std::pow (10.0, sk.dmOut / 20);
         static const double DM_RATIO[4] = { 4.74, 4.6, 2.83, 5.75 };
         for (int i = 0; i < m; ++i)
@@ -621,7 +621,7 @@ public:
                 else { double u0, u1; os[0].up (0, u0, u1); os[1].up (0, u0, u1); l = dL; r = dR; }
             }
             // --- eq ---
-            eqTapIn[i & 15] = (float) (0.5 * (l + r));
+            eqTapIn[i & 15] = (float) (0.5 * (l + r)); eqG += (eqGate - eqG) * eqGk2; const double dryL = l, dryR = r;
             for (int e = 0; e < nAct; ++e)
             {
                 EqA& a = eqAct[e]; const int n = a.n;
@@ -641,6 +641,7 @@ public:
                     }
                 }
             }
+            if (eqG < 0.99999) { l = dryL + (l - dryL) * eqG; r = dryR + (r - dryR) * eqG; }   // the EQ switch fades, so it never clicks
             // --- opto leveller ---
             if (opOn)
             {
@@ -689,7 +690,7 @@ public:
                     const double gl = std::pow (10.0, ottGain[b] / 20) * (b == 0 ? 1.15 : b == 1 ? 1.0 : 1.2);
                     oL += bl[b] * gl; oR += br[b] * gl; dL += bl[b]; dR += br[b];
                 }
-                l = dL + (oL - dL) * ott; r = dR + (oR - dR) * ott;
+                otW = std::min (1.0, std::max (0.0, otW + (otWant ? fadeK : -fadeK))); const double w = otW * otW * (3 - 2 * otW), pl = dL + (oL - dL) * ott, pr = dR + (oR - dR) * ott; l += (pl - l) * w; r += (pr - r) * w;   // the band split bends the phase, so it is faded in and out
             }
             // --- multiband compressor (4 bands, 113 / 1374 / 8152 Hz) ---
             if (dmOn)
@@ -719,7 +720,8 @@ public:
         for (int b = 0; b < 4; ++b) dmGR[b] = dmOn ? dmGr[b] * dmAmtB[b] : 0;
         for (int k = 0; k < 2; ++k) msMix[k] = msMixT[k];
         // --- MultiPaw multiband compressor and limiter (low latency mode) ---
-        { float a[64], b[64]; multipaw::HostInfo hi; hi.bpm = bpm; for (int o = 0; o < m; o += 64) { const int n = std::min (64, m - o); for (int i = 0; i < n; ++i) { a[i] = (float) inL[o + i]; b[i] = (float) inR[o + i]; } mpaw.process (a, b, n, nullptr, nullptr, hi); for (int i = 0; i < n; ++i) { inL[o + i] = a[i] * push; inR[o + i] = b[i] * push; } } }
+        { float a[64], b[64]; multipaw::HostInfo hi; hi.bpm = bpm; for (int o = 0; o < m; o += 64) { const int n = std::min (64, m - o); for (int i = 0; i < n; ++i) { a[i] = (float) inL[o + i]; b[i] = (float) inR[o + i]; } const int pl = std::max (0, mpaw.latencySamples()), PN = (int) pawD[0].size(); float ra[64], rb[64]; for (int i = 0; i < n; ++i) { pawD[0][(size_t) pawI] = a[i]; pawD[1][(size_t) pawI] = b[i]; const int k = (pawI - pl + PN) % PN; ra[i] = pawD[0][(size_t) k]; rb[i] = pawD[1][(size_t) k]; pawI = (pawI + 1) % PN; }
+            mpaw.process (a, b, n, nullptr, nullptr, hi); for (int i = 0; i < n; ++i) { pawW = std::min (1.0, std::max (0.0, pawW + (pawWant ? fadeK : -fadeK))); const double w = pawW * pawW * (3 - 2 * pawW); inL[o + i] = (ra[i] + (a[i] - ra[i]) * w) * push; inR[o + i] = (rb[i] + (b[i] - rb[i]) * w) * push; } } }
         // --- lookahead limiter (always on): ceiling -0.3 dBFS, 1.5 ms lookahead, 80 ms release ---
         const double C = ceilLin;
         for (int i = 0; i < m; ++i)
@@ -739,7 +741,8 @@ public:
     }
 
     // modulation slots (Purrrverb's eight effects) and MultiPaw
-    wm::fx::ModFx mfx[2]; wm::fx::ModParams ms[2]; bool msOn[2] {}; double msMix[2] {}, msMixT[2] {}; multipaw::Engine mpaw; double special = 0.5, push = 1, ceilLin = 0.966; float eqTapIn[16] {}, eqTapOut[16] {};
+    wm::fx::ModFx mfx[2]; wm::fx::ModParams ms[2]; bool msOn[2] {}; double msMix[2] {}, msMixT[2] {}; multipaw::Engine mpaw; double special = 0.5, push = 1, ceilLin = 0.966, eqGate = 1, eqG = 1, eqGk2 = 0.004, otW = 0, pawW = 0; bool pawWant = false, snapFx = false; std::vector<float> pawD[2]; int pawI = 0;
+    void resetOtt() { using namespace fxd; ottLo1 = mkP (130, sr, false); ottHi1 = mkP (130, sr, true); ottLo2 = mkP (2800, sr, false); ottHi2 = mkP (2800, sr, true); ottApLo = mkP (2800, sr, false); ottApHi = mkP (2800, sr, true); } float eqTapIn[16] {}, eqTapOut[16] {};
     void setMod (int k, const wm::fx::ModParams& p, double mix) { const bool on = p.type >= 0 && (mix > 0.001 || msMix[k] > 0.001); if (on && (! msOn[k] || p.type != ms[k].type)) mfx[k].reset(); ms[k] = p; msOn[k] = on; msMixT[k] = p.type >= 0 ? mix : 0; }
     // meters for the editor
     double opGR = 0, limGR = 0, dmGR[4] {}, eqDyn[8] {};

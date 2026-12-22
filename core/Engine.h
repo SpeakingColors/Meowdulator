@@ -2,11 +2,14 @@
 #pragma once
 #include "Params.h"
 #include "Fx.h"
+#include "Riffs.h"
 #include <array>
 #include <memory>
 namespace meowd
 {
-constexpr int CB = 16, MAXV = 96, TS = 2048, MIPS = 11, NW = 16;
+constexpr int CB = 16, MAXV = 96, TS = 2048, MIPS = 11, NW = 21;   // NW band-limited tables
+constexpr int W_NOISE = 100, W_PNOISE = 101, W_PINK = 102;
+inline int waveSlot (int w) { return w < 16 ? w : w == 16 ? W_NOISE : w == 17 ? W_PNOISE : w == 23 ? W_PINK : w - 2; }   // list position to table
 constexpr float TAU = 6.283185307f;
 inline float clampf (float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 inline float ftanh (float x) { x = clampf (x, -3.f, 3.f); const float q = x * x; return x * (27.f + q) / (27.f + 9.f * q); }
@@ -44,6 +47,11 @@ struct Tables
                 case 12: formant ({ { 1, 1, 1 }, { 3, 1.2, .5 }, { 9, 2, .75 }, { 13, 2, .4 } }); break;
                 case 13: for (int h = 1; h <= 5; ++h) s[(size_t) h] = 1.0 / h; break;
                 case 14: set ({ { 1, 1 }, { 3, .333 }, { 5, .2 } }); break;
+                case 16: set ({ { 1, 1 }, { 2, 1 } }); break;
+                case 17: set ({ { 2, 1 }, { 3, .9 } }); break;
+                case 18: for (int h = 1; h <= H; ++h) { const double a = 2 / (pi * h) * std::sin (pi * h * .125); s[(size_t) h] = 2 * a * std::sin (pi * h * .125); c[(size_t) h] = 2 * a * std::cos (pi * h * .125); } break;
+                case 19: formant ({ { 1, 1, 1 }, { 2, .9, .7 }, { 4, 1.2, .25 }, { 11, 2, .12 } }); break;
+                case 20: for (int h = 1; h <= H; ++h) { double a = 0, b = 0; for (int i = 0; i < 512; ++i) { const double x = i / 512.0, y = x < .25 ? std::sin (2 * pi * x) : x > .5 && x < .75 ? -std::sin (2 * pi * (x - .5)) : 0; a += y * std::sin (2 * pi * h * x); b += y * std::cos (2 * pi * h * x); } if (h < 200) { s[(size_t) h] = a / 256; c[(size_t) h] = b / 256; } } break;
                 default: s[1] = 1; break;
             }
             double norm = 1;
@@ -58,7 +66,7 @@ struct Tables
                     for (int i = 0; i < TS; ++i) acc[(size_t) i] += lz * (a * sn[(size_t) ((h * i) & (TS - 1))] + b * sn[(size_t) ((h * i + TS / 4) & (TS - 1))]);
                 }
                 if (wv == 15) for (auto& x : acc) x = std::round (x * 24) / 24;
-                if (m == 0) { for (double x : acc) pk = std::max (pk, std::fabs (x)); norm = wv == 2 || wv == 3 || wv == 4 ? .9 : 1 / std::max (.001, pk); }
+                if (m == 0) { for (double x : acc) pk = std::max (pk, std::fabs (x)); norm = wv == 2 || wv == 3 || wv == 4 || wv == 18 ? .9 : 1 / std::max (.001, pk); }
                 for (int i = 0; i < TS; ++i) o[i] = (float) (acc[(size_t) i] * norm); o[TS] = o[0];
             }
         }
@@ -76,8 +84,9 @@ struct Env
     void off() { if (st && st != 6) { st = 6; pr = 0; from = v; } }
     bool idle() const { return st == 0; }
     static float shape (float x, float k) { return k < .02f ? x : (1 - std::exp (-k * x)) / (1 - std::exp (-k)); }
-    float run (float dt, float dl, float a, float d, float b, float sl, float s, float r, float k, bool loop)
+    float run (float dt, float dl, float a, float d, float b, float sl, float s, float r, float k, bool loop, bool dec = false)
     {
+        if (dec) { const float to = st == 3 ? b : st == 4 ? s : 0; k = from > to ? clampf (std::log (std::max (from, 1e-4f) / std::max (to, 1e-4f)), .01f, 9.2f) : 1.2f; }   // even fall in dB
         auto go = [&] (float T, float to, float kk, int nx) { pr += dt / std::max (T, .0005f); if (pr >= 1) { v = to; from = v; pr = 0; st = nx; } else v = from + (to - from) * shape (pr, kk); };
         switch (st)
         {
@@ -86,18 +95,18 @@ struct Env
             case 3: go (d, b, k, 4); break;
             case 4: go (sl, s, k, loop ? 2 : 5); break;
             case 5: v += (s - v) * std::min (1.f, dt * 80); break;
-            case 6: go (r, 0, std::max (k, 1.f), 0); break;
+            case 6: go (r, 0, dec ? k : std::max (k, 1.f), 0); break;
             default: v = 0;
         }
         return v;
     }
 };
 
-struct OpState { uint32_t ph = 0; float y = 0, y1 = 0, a = 0, s1 = 0, s2 = 0, lp = 0, hold = 0, hp = 1, nz = 0; int w = 0; float* comb = nullptr; uint32_t lastPh = 0; float hold2 = 0; struct Fold { float x0 = 0, x1 = 0, x2 = 0, x3 = 0, px = 0, h[12] {}; } fd; };
+struct OpState { uint32_t ph = 0; float y = 0, y1 = 0, a = 0, s1 = 0, s2 = 0, lp = 0, hold = 0, hp = 1, nz = 0; int w = 0; float* comb = nullptr; uint32_t lastPh = 0; float hold2 = 0, s1p = 0, s2p = 0, s3p = 0; struct Fold { float x0 = 0, x1 = 0, x2 = 0, x3 = 0, px = 0, h[12] {}; } fd; };
 
 struct OpCtl   // per control block, constant or ramped
 {
-    int mode, wave; uint32_t inc; float bend, slopeA, slopeB, mipF; const float* t0; const float* t1; float a0, da; float mA, mB, g, k, gr, oG, oL, oR, len, bias, dry, lpk, mx; int nIn; int src[6]; float r0[6], dr[6]; bool use;
+    int mode, wave, ty; uint32_t inc; float bend, slopeA, slopeB, mipF; const float* t0; const float* t1; float a0, da; float mA, mB, g, k, gr, oG, oL, oR, len, bias, dry, lpk, mx; int nIn; int src[6]; float r0[6], dr[6]; bool use;
 };
 
 struct Voice
@@ -107,21 +116,21 @@ struct Voice
     OpState o[OPS]; float rs[36] {}; bool fresh = true; float z[2][4] {}, fg = 0, fk = 0; float lv[OPS] {}; float bendS = 0;
 };
 
-struct Live { float scope[2048] {}, side[2048] {}, eqA[4096] {}, eqB[4096] {}, eqd[EQB] {}, mbLv[4] {}, mbLim[4] {}; int sw = 0, ew = 0; float lev[OPS] {}, eg[3] {}, lfo[3] {}, lanes[LANES] {}, pkL = 0, pkR = 0, cut = 0; int voices = 0, step = -1; float opGR = 0, limGR = 0, dmGR[4] {}; float hz = 130.8f; uint32_t noteCount = 0; };
+struct Live { float scope[2048] {}, side[2048] {}, eqA[4096] {}, eqB[4096] {}, eqd[EQB] {}, mbLv[4] {}, mbLim[4] {}; int sw = 0, ew = 0; float lev[OPS] {}, eg[3] {}, lfo[3] {}, lanes[LANES] {}, pkL = 0, pkR = 0, cut = 0; int voices = 0, step = -1; float opGR = 0, limGR = 0, dmGR[4] {}, safeGR = 0; float hz = 130.8f; uint32_t noteCount = 0; };
 
 class Engine
 {
 public:
     float p[NP]; Live live;
     Engine() { Patch q; std::copy (q.p, q.p + NP, p); std::copy (p, p + NP, sm); std::fill (secK, secK + NP, -9.f); }
-    int latency() const { return fxr.latency() + 16; }
+    int latency() const { return fxr.latency() + 16 + (int) safe.la + 6; }
 
     void prepare (double sampleRate)
     {
         sr = (float) sampleRate; combLen = 1; while (combLen < (int) (sr * 4 / 22)) combLen *= 2;
         comb.assign ((size_t) combLen * OPS * MAXV, 0.f);
         for (int v = 0; v < MAXV; ++v) { vo[v] = Voice(); for (int i = 0; i < OPS; ++i) vo[v].o[i].comb = comb.data() + (size_t) ((v * OPS + i) * combLen); }
-        mbInit = false; fxr.reset (sampleRate); fxr.run (warmL, warmR, CB, fp, 120); tables(); fpos = CB; std::copy (p, p + NP, sm);
+        mbInit = false; dcx[0] = dcx[1] = dcy[0] = dcy[1] = 0; safe.reset (sampleRate); riffs(); for (auto& x : xg) x = 1; fxr.reset (sampleRate); fxr.run (warmL, warmR, CB, fp, 120); fxr.snapFx = true; tables(); fpos = CB; std::copy (p, p + NP, sm);
         // half band low-pass for the 2x steps (Kaiser window)
         double sum = 0; for (int i = 0; i < HB; ++i) { const double x = i - (HB - 1) / 2.0, w = 2 * x / (HB - 1); const double si = x == 0 ? .5 : std::sin (1.5707963267949 * x) / (3.14159265358979 * x); hb[i] = (float) (si * bes (8 * std::sqrt (1 - w * w)) / bes (8)); sum += hb[i]; }
         for (auto& x : hb) x = (float) (x / sum);
@@ -171,8 +180,8 @@ public:
         static std::unique_ptr<Engine> e; if (! e) { e = std::make_unique<Engine>(); e->prepare (128 * 130.0);   // two cycles in 256 samples
         }
         Engine& x = *e; std::copy (p, p + NP, x.p); std::copy (p, p + NP, x.sm);
-        x.p[P_DRIFT] = 0; x.p[P_UNI] = 1; x.p[P_L1P] = 0; x.p[P_OCT] = 0; x.p[P_TUNE] = 0; x.p[P_PENV] = 0; x.p[P_QUAL] = 0; x.p[P_PHASE] = 0; x.p[P_GLIDE] = 0; x.p[P_GATK] = 0; x.p[P_GDEC] = 0; x.p[P_FON] = 0; for (int s = 0; s < SLOTS; ++s) x.p[mat (s, 0)] = 0;
-        for (int i = 0; i < OPS; ++i) { x.p[op (i, oDly)] = 0; x.p[op (i, oAtt)] = 0; x.p[op (i, oBrk)] = 1; x.p[op (i, oSus)] = 1; x.p[op (i, oVel)] = 0; x.p[op (i, oKey)] = 0; x.p[op (i, oLoop)] = 0; x.p[op (i, oDet)] = 0; x.p[op (i, oDec)] = 0; x.p[op (i, oSlp)] = 0; }
+        x.p[P_DRIFT] = 0; x.p[P_UNI] = 1; x.p[P_L1P] = 0; x.p[P_OCT] = 0; x.p[P_TUNE] = 0; x.p[P_PENV] = 0; x.p[P_QUAL] = 0; x.p[P_PHASE] = 0; x.p[P_GLIDE] = 0; x.p[P_GATK] = 0; x.p[P_GDEC] = 0; x.p[P_FON] = 0; x.p[P_TRANS] = 0; for (int s = 0; s < SLOTS; ++s) x.p[mat (s, 0)] = 0;
+        for (int i = 0; i < OPS; ++i) { x.p[op (i, oDly)] = 0; x.p[op (i, oAtt)] = 0; x.p[op (i, oBrk)] = 1; x.p[op (i, oSus)] = 1; x.p[op (i, oVel)] = 0; x.p[op (i, oKey)] = 0; x.p[ox (i, oxKL)] = x.p[ox (i, oxKH)] = 0; x.p[op (i, oLoop)] = 0; x.p[op (i, oDet)] = 0; x.p[op (i, oDec)] = 0; x.p[op (i, oSlp)] = 0; }
         std::copy (x.p, x.p + NP, x.sm); Voice& v = x.vo[0]; float* cb[OPS]; for (int i = 0; i < OPS; ++i) cb[i] = v.o[i].comb; v = Voice(); for (int i = 0; i < OPS; ++i) { v.o[i].comb = cb[i]; std::fill (cb[i], cb[i] + x.combLen, 0.f); }
         const float note = 69 + 12 * std::log2 (130.f / 440); x.rng.s = 99; x.begin (v, 60, 1, 0); v.pitch = note; v.note = 60; x.prevNote = note;
         x.previewNote = note;
@@ -200,7 +209,7 @@ private:
     {
         const int ph = (int) p[P_PHASE]; const bool was = v.active; v.active = true; v.held = true; v.sus = false; v.note = n; v.vel = vel; v.uPos = u; v.rnd = rng.bi(); v.age = ++ageC; v.fade = v.fadeT = 1; v.lage = 0;
         if (! was) { v.fresh = true; v.amp = 0; std::memset (v.z, 0, sizeof v.z); for (auto& e : v.oe) e = Env(); for (auto& e : v.ge) e = Env();
-            for (int i = 0; i < OPS; ++i) { auto& o = v.o[i]; float* c = o.comb; const uint32_t old = o.ph; o = OpState(); o.comb = c; if ((int) p[op (i, oMode)] == 5) std::fill (c, c + combLen, 0.f); o.ph = ph == 0 ? 0 : ph == 1 ? (uint32_t) (rng.uni() * 4294967000.f) : old; } if (ph == 0 && u != 0) for (auto& o : v.o) o.ph = (uint32_t) (rng.uni() * 4294967000.f); }
+            for (int i = 0; i < OPS; ++i) { auto& o = v.o[i]; float* c = o.comb; const uint32_t old = o.ph; o = OpState(); o.comb = c; if ((int) p[op (i, oMode)] == 5 || (int) p[op (i, oMode)] == 10) std::fill (c, c + combLen, 0.f); o.ph = ph == 0 ? 0 : ph == 1 ? (uint32_t) (rng.uni() * 4294967000.f) : old; } if (ph == 0 && u != 0) for (auto& o : v.o) o.ph = (uint32_t) (rng.uni() * 4294967000.f); }
         for (int l = 0; l < 3; ++l) { v.lph[l] = 0; v.ldone[l] = false; v.lrnd[l] = rng.bi(); v.lnew[l] = rng.bi(); }
         for (auto& e : v.oe) e.on(); for (auto& e : v.ge) e.on();
     }
@@ -242,18 +251,12 @@ private:
         for (auto& v : vo) if (v.active && v.held && v.note == n) { if (pedal) v.sus = true; else release (v); }
     }
 
-    struct Riff { float at, len; int n; }; struct DOn { int n; double off; }; DOn demoOn[24]; int demoN = 0, demoK = 0; double demoPos = 0;
+    struct DOn { int n; double off; }; DOn demoOn[24]; int demoN = 0, demoK = 0; double demoPos = 0;
     void demoTick()
     {
-        if (! demoK) return;
-        static const Riff lead[] = { {0,.7f,69},{.75f,.7f,72},{1.5f,.45f,76},{2,.7f,74},{2.75f,.7f,72},{3.5f,.45f,69},{4,.7f,77},{4.75f,.7f,76},{5.5f,.45f,72},{6,1.4f,69},{7.5f,.45f,71},{8,.7f,72},{8.75f,.7f,79},{9.5f,.45f,76},{10,.7f,74},{10.75f,.7f,72},{11.5f,.45f,76},{12,.7f,74},{12.75f,.7f,71},{13.5f,.45f,67},{14,.9f,71},{15,.9f,74} };
-        static const Riff chord[] = { {0,.4f,57},{0,.4f,60},{0,.4f,64},{.75f,.4f,57},{.75f,.4f,60},{.75f,.4f,64},{1.5f,.4f,57},{1.5f,.4f,60},{1.5f,.4f,64},{2.5f,.9f,57},{2.5f,.9f,60},{2.5f,.9f,64},{4,.4f,57},{4,.4f,60},{4,.4f,65},{4.75f,.4f,57},{4.75f,.4f,60},{4.75f,.4f,65},{5.5f,.4f,57},{5.5f,.4f,60},{5.5f,.4f,65},{6.5f,.9f,57},{6.5f,.9f,60},{6.5f,.9f,65},{8,.4f,55},{8,.4f,60},{8,.4f,64},{8.75f,.4f,55},{8.75f,.4f,60},{8.75f,.4f,64},{9.5f,.4f,55},{9.5f,.4f,60},{9.5f,.4f,64},{10.5f,.9f,55},{10.5f,.9f,60},{10.5f,.9f,64},{12,.4f,55},{12,.4f,59},{12,.4f,62},{12.75f,.4f,55},{12.75f,.4f,59},{12.75f,.4f,62},{13.5f,.4f,55},{13.5f,.4f,59},{13.5f,.4f,62},{14.5f,.9f,55},{14.5f,.9f,59},{14.5f,.9f,62} };
-        static const Riff pad[] = { {0,3.8f,57},{0,3.8f,64},{0,3.8f,72},{4,3.8f,53},{4,3.8f,65},{4,3.8f,69},{8,3.8f,48},{8,3.8f,64},{8,3.8f,67},{12,3.8f,55},{12,3.8f,62},{12,3.8f,71} };
-        static const Riff hold[] = { {0,7.9f,57},{8,7.9f,53} };
-        const Riff* r = lead; int c = (int) (sizeof lead / sizeof lead[0]); if (demoK == 2) { r = chord; c = (int) (sizeof chord / sizeof chord[0]); } else if (demoK == 4) { r = pad; c = (int) (sizeof pad / sizeof pad[0]); } else if (demoK == 5) { r = hold; c = 2; }
-        Riff bass[32]; if (demoK == 3 || demoK == 6) { static const int root[4] = { 33, 29, 36, 31 }; c = 0; for (int i = 0; i < (demoK == 3 ? 32 : 16); ++i) { const float at = demoK == 3 ? i * .5f : (float) i; if (demoK == 3 && i % 2 == 0) continue; bass[c++] = { at, demoK == 3 ? .42f : .8f, demoK == 3 ? root[i / 8] + (i % 8 == 7 ? 12 : 0) : 36 }; } r = bass; }
+        if (demoK < 1 || demoK > (int) riffs().size()) return; const auto& R = riffs()[(size_t) demoK - 1].n;
         for (int i = 0; i < demoN;) if (demoPos >= demoOn[i].off || demoOn[i].off - demoPos > 9) { noteOff (demoOn[i].n); demoOn[i] = demoOn[--demoN]; } else ++i;
-        const double adv = bpm / 60 * CB / sr; double at = std::fmod (demoPos, 16.0); for (int i = 0; i < c; ++i) if (r[i].at >= at - 1e-9 && r[i].at < at + adv - 1e-9 && demoN < 24) { noteOn (r[i].n, .82f); demoOn[demoN++] = { r[i].n, demoPos + r[i].len }; }
+        const double adv = bpm / 60 * CB / sr; double at = std::fmod (demoPos, 16.0); for (auto& r : R) if (r.at >= at - 1e-9 && r.at < at + adv - 1e-9 && demoN < 24) { noteOn (r.n, r.v); demoOn[demoN++] = { r.n, demoPos + r.len }; }
         demoPos += adv;
     }
     void clock()
@@ -316,7 +319,9 @@ private:
         const double vol = sm[P_VOL] * sm[P_VOL] * 1.1 * std::pow (10.0, sm[P_TRIM] / 20.0), R = 1 - 6.2832 * 8 / sr;
         for (int i = 0; i < CB; ++i) for (int c = 0; c < 2; ++c) { const double x = (c ? busR : busL)[i]; dcy[c] = x - dcx[c] + R * dcy[c]; dcx[c] = x; (c ? outR : outL)[i] = dcy[c] * vol; }
         // FX rack
-        const float* f = sm + P_FX; auto md = [&] (int k, float b) { return (double) clampf (b + xm[k], 0, 1); };
+        float fbuf[FXN]; std::copy (sm + P_FX, sm + P_FX + FXN, fbuf); for (int k = 0; k < 9; ++k) { const float t = p[P_XON + k] > .5f ? 1.f : 0.f; xg[k] += (t - xg[k]) * ks; if (std::fabs (t - xg[k]) < 1e-4f) xg[k] = t; }
+        { static const int mixes[9] = { xDrvMix, -1, xOpMix, xChoMix, xMMxB, xDlyMix, xRevMix, xOtt, xDmMix }; for (int k = 0; k < 9; ++k) if (mixes[k] >= 0) fbuf[mixes[k]] *= xg[k]; if (xg[0] == 0) fbuf[xDrive] = fbuf[xTrans] = fbuf[xFuzz] = 0; fxr.eqGate = p[P_XON + onEq] > .5f ? 1 : 0; }   // the lights on the FX tabs
+        const float* f = fbuf; auto md = [&] (int k, float b) { static const int own[4] = { onDrive, onMotA, onDelay, onReverb }; return (double) clampf (b + xm[k] * xg[own[k]], 0, 1); };
         fp.drive = md (0, f[xDrive]); fp.trans = f[xTrans]; fp.fuzz = f[xFuzz]; fp.drvMix = f[xDrvMix]; fp.choRate = f[xChoRate]; fp.choDepth = f[xChoDepth]; fp.choMix = md (1, f[xChoMix]);
         fp.dlyType = f[xDlyType]; fp.dlyDiv = f[xDlyDiv]; fp.dlyFb = f[xDlyFb]; fp.dlyTone = f[xDlyTone]; fp.dlyWide = f[xDlyWide]; fp.dlyMod = f[xDlyMod]; fp.dlyDuck = f[xDlyDuck]; fp.dlyShim = f[xDlyShim]; fp.dlyShift = f[xDlyShift]; fp.dlyMix = md (2, f[xDlyMix]);
         fp.revType = f[xRevType]; fp.revSize = f[xRevSize]; fp.revDecay = f[xRevDecay]; fp.revDamp = cutHz (f[xRevDamp]); fp.revPre = f[xRevPre]; fp.revMod = f[xRevMod]; fp.revShim = f[xRevShim]; fp.revHp = cutHz (f[xRevHp]); fp.revLp = cutHz (f[xRevLp]); fp.revMix = md (3, f[xRevMix]);
@@ -333,10 +338,10 @@ private:
             if (q.type == 1) q.preDelayMs = .4f; fxr.setMod (k, q, k ? (double) f[xMMxB] : md (1, f[xChoMix]));
         }
         {   // MultiPaw: set up again only when one of its knobs has moved
-            const int n0 = xMbX1, n1 = xLimPush; bool ch = ! mbInit; for (int k = n0; k < n1; ++k) ch |= mbSeen[k - n0] != f[k]; ch |= mbA != f[xDmAmt] || mbM != f[xDmMix];
+            const int n0 = xMbX1, n1 = xLimPush; bool ch = ! mbInit; for (int k = n0; k < n1; ++k) ch |= mbSeen[k - n0] != f[k]; ch |= mbA != f[xDmAmt] || mbM != f[xDmMix]; fxr.pawWant = f[xDmMix] > .001f; ch |= mbq.on && ! fxr.pawWant && fxr.pawW <= 0;
             if (ch)
             {
-                mbInit = true; for (int k = n0; k < n1; ++k) mbSeen[k - n0] = f[k]; mbA = f[xDmAmt]; mbM = f[xDmMix]; multipaw::MbcP& q = mbq; q.linearPhase = false; q.sysLA = 1.5f; q.limOn = false; q.autoGain = false; q.on = mbM > .001f; q.mix = mbM * 100; for (int k = 0; k < 3; ++k) q.x[k] = cutHz (f[xMbX1 + k]);
+                mbInit = true; for (int k = n0; k < n1; ++k) mbSeen[k - n0] = f[k]; mbA = f[xDmAmt]; mbM = f[xDmMix]; multipaw::MbcP& q = mbq; q.linearPhase = false; q.sysLA = 1.5f; q.limOn = false; q.autoGain = false; q.on = mbM > .001f || fxr.pawW > 0; q.mix = mbM * 100; for (int k = 0; k < 3; ++k) q.x[k] = cutHz (f[xMbX1 + k]);
                 static const float at_[4] = { .5f, 40, 15.2f, 10.7f }, re[4] = { 30, 120, 90, 39 };
                 for (int b = 0; b < 4; ++b) { auto& z = q.b[b]; const float* w = f + xMb + b * 4; z.thr = clampf (w[0] - 24 * (mbA - .5f), -60, 0); z.u = w[1]; z.atk = at_[b] * f[xMbAtk]; z.rel = re[b] * f[xMbRel]; z.boost = -z.thr * z.u * .4f; z.outG = w[2]; z.lOut = w[3]; }
                 fxr.mpaw.setMBC (q);
@@ -344,6 +349,7 @@ private:
         }
         fxr.push = std::pow (10.0, f[xLimPush] / 20.0); fxr.ceilLin = std::pow (10.0, f[xLimCeil] / 20.0);
         fxr.run (outL, outR, CB, fp, bpm); live.opGR = (float) fxr.opGR; live.limGR = (float) fxr.limGR; for (int b = 0; b < 4; ++b) { live.dmGR[b] = mbM > .001f ? fxr.mpaw.bandGr[b] : 0; live.mbLv[b] = fxr.mpaw.bandLvl[b]; live.mbLim[b] = mbM > .001f ? fxr.mpaw.bandLimGr[b] : 0; } for (int b = 0; b < EQB; ++b) live.eqd[b] = (float) fxr.eqDyn[b];
+        safe.run (outL, outR, CB, std::pow (10.0, sm[P_MOUT] / 20.0) * (sm[P_MOUT] <= -59.9f ? 0 : 1), p[P_SAFE] > .5f); live.safeGR = (float) safe.gr;
         for (int i = 0; i < CB; ++i) { live.eqA[live.ew] = fxr.eqTapIn[i]; live.eqB[live.ew] = fxr.eqTapOut[i]; live.ew = (live.ew + 1) & 4095; }
         for (int i = 0; i < CB; ++i) if (! std::isfinite (outL[i]) || ! std::isfinite (outR[i])) { outL[i] = outR[i] = 0; bad = true; }
         if (bad) { bad = false; mbInit = false; fxr.reset (sr); for (auto& v : vo) v.active = false; dcx[0] = dcx[1] = dcy[0] = dcy[1] = 0; std::memset (dz, 0, sizeof dz); }
@@ -358,6 +364,15 @@ private:
         }
     }
 
+public:
+    float tuning (int n) const   // semitones away from equal tuning
+    {
+        const int sc = (int) p[P_SCALE]; if (sc == 0 || previewNote > 0) return 0; const int k = ((n - (int) p[P_SROOT]) % 12 + 12) % 12; if (sc == 7) return p[P_SCT + k] / 100;
+        static const float t[6][12] = { { 0, 11.73f, 3.91f, 15.64f, -13.69f, -1.96f, -9.78f, 1.96f, 13.69f, -15.64f, 17.6f, -11.73f }, { 0, -9.78f, 3.91f, -5.87f, 7.82f, -1.96f, 11.73f, 1.96f, -7.82f, 5.87f, -3.91f, 9.78f }, { 0, -23.95f, -6.84f, 10.26f, -13.69f, 3.42f, -20.53f, -3.42f, -27.37f, -10.26f, 6.84f, -17.11f },
+            { 0, -9.78f, -7.82f, -5.87f, -9.78f, -1.96f, -11.73f, -3.91f, -7.82f, -11.73f, -3.91f, -7.82f }, { 0, -9.78f, -6.84f, -5.87f, -13.69f, -1.96f, -9.78f, -3.42f, -7.82f, -10.26f, -3.91f, -11.73f }, { 0, 0, 0, 0, -50, 0, 0, 0, 0, 0, 0, -50 } };
+        return t[sc - 1][k] / 100;
+    }
+private:
     float r_hz (int j, const float* d, float base) const { const float* q = sm + op (j, 0); const float* r = p + op (j, 0); const float dp = d[dOpP + j], b2 = dp * std::fabs (dp); return clampf (r[oFixed] > .5f ? fixHz (q[oHz]) * exp2f_ (b2 * 3) : 440 * exp2f_ ((base - 69 + b2 * 36 + q[oDet] / 100) / 12) * ratioOf (r[oCoarse], q[oFine]), .01f, sr * .47f); }
     float yb[OPS][CB * 4];
     // One operator over n samples. in: what is patched into it, y: result. fb: how much of itself it hears.
@@ -384,18 +399,22 @@ private:
         if (selfy) ph[0] += (uint32_t) (int64_t) (fb * (o.y + o.y1) * 4294967296.f);
         if (k.mode == 0 && any) { float lp = o.lp; if (k.lpk >= 1) { for (int i = 0; i < n; ++i) ph[i] += (uint32_t) (int64_t) (in[i] * k.gr * 4294967296.f); lp = in[n - 1]; } else for (int i = 0; i < n; ++i) { lp += (in[i] - lp) * k.lpk; ph[i] += (uint32_t) (int64_t) (lp * k.gr * 4294967296.f); } o.lp = lp; }
         if (table_) for (int i = 0; i < n; ++i) w[i] = look (ph[i]);
-        else if (k.wave == 16) for (int i = 0; i < n; ++i) { o.nz += (rng.bi() * 1.2f - o.nz) * .65f; w[i] = o.nz; }
+        else if (k.wave == W_NOISE) for (int i = 0; i < n; ++i) { o.nz += (rng.bi() * 1.2f - o.nz) * .65f; w[i] = o.nz; }
+        else if (k.wave == W_PINK) for (int i = 0; i < n; ++i) { const float x = rng.bi() * .5f; o.s1p = .99765f * o.s1p + x * .0990460f * 1.6f; o.s2p = .96300f * o.s2p + x * .2965164f * 1.6f; o.s3p = .57000f * o.s3p + x * 1.0526913f * 1.6f; w[i] = o.s1p + o.s2p + o.s3p + x * .1848f; }
         else for (int i = 0; i < n; ++i) { const uint32_t e8 = ph[i] >> 28; if (e8 != o.lastPh) { o.lastPh = e8; o.hold2 = rng.bi(); } o.nz += (o.hold2 - o.nz) * .4f; w[i] = o.nz; }
         switch (k.mode)
         {
             case 1: { const float gr = k.gr, dry = k.dry; for (int i = 0; i < n; ++i) { const float x = in[i] * 1.6f; w[i] = w[i] * (1 - gr) + w[i] * (x * (1 - dry) + std::fabs (x) * dry) * gr * 1.3f; } break; }
-            case 2: for (int i = 0; i < n; ++i) { const float x = w[i] * k.mx + in[i], hp = (x - (k.k + k.g) * o.s1 - o.s2) / (1 + k.g * (k.g + k.k)), b = k.g * hp + o.s1; o.s1 = clampf (b + k.g * hp, -8, 8); const float l = k.g * b + o.s2; o.s2 = clampf (l + k.g * b, -8, 8); w[i] = l; } break;
-            case 3: for (int i = 0; i < n; ++i) { const float gg = clampf (k.gr * exp2f_ (clampf (in[i] * 4, -6, 6)), .0005f, 1.3f), t = gg * (1 + gg * gg * .333f), hp = (w[i] - (k.k + t) * o.s1 - o.s2) / (1 + t * (t + k.k)), b = t * hp + o.s1; o.s1 = clampf (b + t * hp, -8, 8); const float l = t * b + o.s2; o.s2 = clampf (l + t * b, -8, 8); w[i] = l; } break;
+            case 2: for (int i = 0; i < n; ++i) { const float x = w[i] * k.mx + in[i], hp = (x - (k.k + k.g) * o.s1 - o.s2) / (1 + k.g * (k.g + k.k)), b = k.g * hp + o.s1; o.s1 = clampf (b + k.g * hp, -8, 8); const float l = k.g * b + o.s2; o.s2 = clampf (l + k.g * b, -8, 8); w[i] = k.ty == 0 ? l : k.ty == 1 ? hp : k.ty == 2 ? b * k.k : hp + l; } break;
+            case 3: for (int i = 0; i < n; ++i) { const float gg = clampf (k.gr * exp2f_ (clampf (in[i] * 4, -6, 6)), .0005f, 1.3f), t = gg * (1 + gg * gg * .333f), hp = (w[i] - (k.k + t) * o.s1 - o.s2) / (1 + t * (t + k.k)), b = t * hp + o.s1; o.s1 = clampf (b + t * hp, -8, 8); const float l = t * b + o.s2; o.s2 = clampf (l + t * b, -8, 8); w[i] = k.ty == 0 ? l : k.ty == 1 ? hp : k.ty == 2 ? b * k.k : hp + l; } break;
             case 4: fold (k, o, in, w, n, tb); break;
             case 5: for (int i = 0; i < n; ++i) { float rp = o.w - k.len; while (rp < 0) rp += combLen; const int i0 = (int) rp & (combLen - 1); const float f = rp - (int) rp; const float x = o.comb[i0] + (o.comb[(i0 + 1) & (combLen - 1)] - o.comb[i0]) * f; o.lp += (x - o.lp) * k.k; o.comb[o.w] = ftanh ((w[i] * .12f * k.mx + in[i] * 1.6f + o.lp * k.g) * .5f) * 2; o.w = (o.w + 1) & (combLen - 1); w[i] = x * 1.2f; } break;
             case 6: for (int i = 0; i < n; ++i) { o.hp += k.gr; if (o.hp >= 1) { o.hp -= std::floor (o.hp); o.s1 = std::round ((w[i] * k.mx + in[i]) * k.bias) / k.bias; } w[i] = o.s1; } break;
-            case 7: { float lp = o.lp; for (int i = 0; i < n; ++i) { const float x = w[i] * k.mx + in[i]; lp += (x - lp) * k.lpk; w[i] = ftanh ((x + lp * k.g) * k.gr) * k.bias; } o.lp = lp; break; }
+            case 7: { float lp = o.lp; for (int i = 0; i < n; ++i) { const float x = w[i] * k.mx + in[i]; lp += (x - lp) * k.lpk; const float u = (x + lp * k.g) * k.gr; w[i] = (k.ty == 1 ? clampf (u * 1.1f - .1f * u * u * u * .333f, -1, 1) * .95f + .05f * ftanh (u) : k.ty == 2 ? ftanh (u + .35f) - .336f : k.ty == 3 ? ftanh (ftanh (u * 2) * 1.6f + .3f * ftanh (u)) : ftanh (u)) * k.bias; } o.lp = lp; break; }
             case 8: for (int i = 0; i < n; ++i) { const float x = w[i] * k.mx + in[i]; float u0 = x + o.s1 * k.k; const float h = k.g; float* z[4] = { &o.lp, &o.s2, &o.hold, &o.hp }; for (int t = 0; t < 4; ++t) { const float u = *z[t] - h * u0; *z[t] = u0 + h * u; u0 = u; } o.s1 = clampf (u0, -4, 4); w[i] = (x + u0) * .6f; } break;
+            case 9: for (int i = 0; i < n; ++i) { const float x = w[i] * k.mx + in[i], hp = (x - (k.k + k.g) * o.s1 - o.s2) / (1 + k.g * (k.g + k.k)), b = k.g * hp + o.s1; o.s1 = clampf (b + k.g * hp, -8, 8); const float l = k.g * b + o.s2; o.s2 = clampf (l + k.g * b, -8, 8); w[i] = k.ty == 1 ? x + l * k.gr : k.ty == 2 ? x + hp * k.gr : x + b * k.k * k.gr; } break;
+            case 10: for (int i = 0; i < n; ++i) { float rp = o.w - k.len; while (rp < 0) rp += combLen; const int i0 = (int) rp & (combLen - 1); const float f = rp - (int) rp, x = o.comb[i0] + (o.comb[(i0 + 1) & (combLen - 1)] - o.comb[i0]) * f, d = w[i] * k.mx + in[i]; o.comb[o.w] = ftanh ((d + x * k.g) * .5f) * 2; o.w = (o.w + 1) & (combLen - 1); w[i] = (d + x) * .75f; } break;
+            case 11: { float lp = o.lp; for (int i = 0; i < n; ++i) { const float x = clampf ((w[i] * k.mx + in[i]) * k.gr, -4, 4); float v; if (k.ty == 1) { const float t = ftanh (x); v = t * (1.5f - .5f * t * t) - .35f * std::sin (3 * x); } else if (k.ty == 2) { const float t = ftanh (x); v = 4 * t * t * t - 3 * t; } else if (k.ty == 3) { const float t = ftanh (x); v = 2 * t * std::fabs (t) - t + .5f * (t * t - .3f); } else v = std::sin (1.5707963f * x); lp += (v - lp) * k.lpk; w[i] = lp; } o.lp = lp; break; }
             default: break;
         }
         for (int i = 0; i < n; ++i) y[i] = w[i] * (a0 + da * i);
@@ -440,7 +459,7 @@ private:
         const float cub = d[dPitch] * std::fabs (d[dPitch]) * 24;
         const float vib = s[sL1] * (sm[P_L1P] * sm[P_L1P] * 12 + mwS * .35f);
         const float ud = clampf (sm[P_UDET] + d[dUni], 0, 1);
-        const float base = v.pitch + 12 * p[P_OCT] + sm[P_TUNE] / 100 + bndS * p[P_BEND] + vib + cub + s[sEP] * sm[P_PENV] + v.uPos * ud * ud * .9f + (v.driftV * 6 + v.rnd * .12f) * sm[P_DRIFT];
+        const float base = v.pitch + tuning (v.note) + p[P_TRANS] + 12 * p[P_OCT] + sm[P_TUNE] / 100 + bndS * p[P_BEND] + vib + cub + s[sEP] * sm[P_PENV] + v.uPos * ud * ud * .9f + (v.driftV * 6 + v.rnd * .12f) * sm[P_DRIFT];
         // --- operators ---
         OpCtl c[OPS]; const float fmA = clampf (sm[P_FMAMT] + d[dFM] * 1.5f, 0, 3); const float fbAdd = d[dFb]; bool need[OPS] {}; bool anyPan = false, alive = false; int carr = 0;
         for (int i = 0; i < OPS; ++i) { need[i] = p[op (i, oOn)] > .5f && sm[op (i, oOut)] > .0005f; if (need[i]) { ++carr; anyPan |= std::fabs (sm[op (i, oPan)]) > .002f; } }
@@ -448,28 +467,29 @@ private:
         float maxMod[OPS] {}; const float gd = p[P_GDEC] * .5f;
         for (int i = 0; i < OPS; ++i)
         {
-            const float* q = sm + op (i, 0); const float* r = p + op (i, 0);
-            const float e = v.oe[i].run (dt, sec (op (i, oDly), r[oDly]), sec (op (i, oAtt), clampf (r[oAtt] + p[P_GATK] * .8f, 0, 1)), sec (op (i, oDec), clampf (r[oDec] + gd, 0, 1)) * ts, r[oBrk], sec (op (i, oSlp), clampf (r[oSlp] + gd, 0, 1)) * ts, r[oLoop] > .5f ? 0.f : r[oSus], sec (op (i, oRel), clampf (r[oRel] + gd, 0, 1)) * ts, r[oCrv] * 8, r[oLoop] > .5f);
+            const float* q = sm + op (i, 0); const float* r = p + op (i, 0); const float* xq = sm + ox (i, 0); const bool dec = p[ox (i, oxEG)] > .5f; const float ts = v.note == 60 ? 1.f : exp2f_ (-(v.note - 60) / 12.f * xq[oxRK]);
+            const float e = v.oe[i].run (dt, sec (op (i, oDly), r[oDly]), sec (op (i, oAtt), clampf (r[oAtt] + p[P_GATK] * .8f, 0, 1)), sec (op (i, oDec), clampf (r[oDec] + gd, 0, 1)) * ts, r[oBrk], sec (op (i, oSlp), clampf (r[oSlp] + gd, 0, 1)) * ts, r[oLoop] > .5f ? 0.f : r[oSus], sec (op (i, oRel), clampf (r[oRel] + gd, 0, 1)) * ts, r[oCrv] * 8, r[oLoop] > .5f, dec);
             if (p[op (i, oOn)] > .5f && sm[op (i, oOut)] > .0005f && ! v.oe[i].idle()) alive = true;
-            const float lev = clampf (q[oLevel] + d[dOpL + i], 0, 1); float a = lev * lev * e * (1 - q[oVel] * (1 - v.vel)); if (q[oKey] != 0) a *= clampf (exp2f_ (q[oKey] * (v.note - 60) / 12.f), 0, 2);
+            const float lev = clampf (q[oLevel] + d[dOpL + i], 0, 1); float a = lev * lev * e * (dec ? (q[oVel] > 0 ? exp2f_ (13.9f * q[oVel] * (std::pow (std::max (v.vel, .008f), .3f) - 1)) : 1.f) : 1 - q[oVel] * (1 - v.vel)); { const float dk = (v.note - p[ox (i, oxKN)]) / 12.f, sl = dk < 0 ? xq[oxKL] : xq[oxKH]; if (sl != 0 && dk != 0) a *= clampf (exp2f_ (std::fabs (dk) * sl * 4), 0, 4); } if (q[oKey] != 0) a *= clampf (exp2f_ (q[oKey] * (v.note - 60) / 12.f), 0, 2);
             if (p[op (i, oOn)] < .5f) a = 0;
             if (a < 1e-5f) a = 0;
-            v.lv[i] = a; auto& o = v.o[i]; auto& k = c[i]; k.use = need[i] && (a > 0 || (o.a > 0 && ! v.fresh) || (int) r[oMode] == 5); if (v.fresh) o.a = 0; k.a0 = o.a; k.da = (a - o.a) / N; o.a = a;
+            v.lv[i] = a; auto& o = v.o[i]; auto& k = c[i]; k.use = need[i] && (a > 0 || (o.a > 0 && ! v.fresh) || (int) r[oMode] == 5 || (int) r[oMode] == 10); if (v.fresh) o.a = 0; k.a0 = o.a; k.da = (a - o.a) / N; o.a = a;
         }
         for (int j = 0; j < OPS; ++j)
         {
             auto& k = c[j]; auto& o = v.o[j]; k.nIn = 0; if (! k.use) { o.y = o.y1 = 0; if (need[j]) o.ph += (uint32_t) ((double) (r_hz (j, d, base)) / osr * 4294967296.0) * (uint32_t) N;   // a silent operator keeps its place in the wave
                 for (int i = 0; i < OPS; ++i) v.rs[i * 6 + j] = sm[route (i, j)] * (i == j ? 1.f : fmA); continue; }
-            const float* q = sm + op (j, 0); const float* r = p + op (j, 0); k.mode = (int) r[oMode]; k.wave = (int) r[oWave];
+            const float* q = sm + op (j, 0); const float* r = p + op (j, 0); k.mode = (int) r[oMode]; k.wave = waveSlot ((int) r[oWave]); k.ty = (int) p[ox (j, oxTy)];
             for (int i = 0; i < OPS; ++i)
             {
-                float t = sm[route (i, j)]; if (i == j) { t = clampf (t + (t > 0 ? fbAdd : 0), 0, 1); t = t * .42f; } else t *= fmA; float& old = v.rs[i * 6 + j]; if (v.fresh) old = t;
+                float t = sm[route (i, j)]; if (i == j) { t = clampf (t + (t > 0 ? fbAdd : 0), 0, 1); t = t * (p[P_FBR] > .5f ? 1.05f : .42f); } else t *= fmA; float& old = v.rs[i * 6 + j]; if (v.fresh) old = t;
                 if ((t > .0004f || old > .0004f) && (i == j || c[i].use)) { k.src[k.nIn] = i; k.r0[k.nIn] = old; k.dr[k.nIn] = (t - old) / N; ++k.nIn; maxMod[j] += std::max (t, old) * std::max (v.lv[i], c[i].a0); } old = t;
             }
             const float hz = r_hz (j, d, base);
             k.inc = (uint32_t) ((double) hz / osr * 4294967296.0); k.bend = clampf (q[oBend] + d[dOpB + j], 0, 1) * .48f; const float w = .5f - k.bend; k.slopeA = .5f / w; k.slopeB = .5f / (1 - w);
             const float tA = clampf (q[oA] + d[dOpT + j], 0, 1), tB = q[oB]; k.mA = tA; k.mB = tB; k.oG = .5f;
             float spread = hz / osr * k.slopeA; if (k.mode == 0) spread *= 1 + 3 * maxMod[j] * tA * 2; if (k.mode == 4) spread *= 1 + (1 + tA * tA * 14) * .35f; const float mip = clampf (std::log2 (std::max (spread * 1024 * 1.15f, 1.f)), 0, MIPS - 1.001f); const int mi = (int) mip; k.mipF = mip - mi; if (k.wave < NW) { k.t0 = tb.w (k.wave, mi); k.t1 = tb.w (k.wave, mi + 1); }
+            if (k.mode == 11) { k.t0 = tb.w (k.wave < NW ? k.wave : 0, std::min (MIPS - 2, mi + 1)); k.t1 = tb.w (k.wave < NW ? k.wave : 0, std::min (MIPS - 1, mi + 2)); }
             k.mx = q[oMix]; k.lpk = 1; k.g = k.k = k.len = k.bias = k.gr = 0; k.dry = 1;
             switch (k.mode)
             {
@@ -481,6 +501,9 @@ private:
                 case 6: k.gr = clampf (hz * exp2f_ (6 - tA * 6) / osr, 0, 1); k.bias = exp2f_ (1 + (1 - tB) * 9); break;
                 case 7: k.gr = 1 + tA * tA * 40; k.bias = 1 / std::pow (k.gr, .25f); k.g = tB * 3; k.lpk = 1 - std::exp (-TAU * 180 / osr); break;
                 case 8: { const float w0 = std::tan (3.14159265f * clampf (hz * exp2f_ (tA * 6), 30, osr * .4f) / osr); k.g = (1 - w0) / (1 + w0); k.k = tB * .85f; break; }
+                case 9: { const float f = clampf (hz * exp2f_ (tA * 8 - 2), 20, osr * .4f), db = (tB - .5f) * 36; k.g = std::tan (3.14159265f * std::min (f / osr, .45f)); const float A = std::pow (10.f, db / 20); k.k = k.ty == 0 ? (db < 0 ? 1.4f / std::max (A, .1f) : 1.4f) : 1.41f; k.gr = A - 1; break; }
+                case 10: k.len = clampf ((.0005f + .0395f * tA * tA) * osr, 2, (float) combLen - 4); k.g = tB * .93f; break;
+                case 11: k.gr = .5f + tA * tA * 6; k.lpk = 1 - std::exp (-TAU * clampf (18000 * std::pow (.05f, tB), 500, osr * .4f) / osr); break;
                 default: break;
             }
             const float out = q[oOut] * (p[op (j, oOn)] > .5f ? 1 : 0), pn = q[oPan]; k.oL = out * (anyPan ? std::sqrt (.5f * (1 - pn)) * 1.41421356f : 1.f); k.oR = out * (anyPan ? std::sqrt (.5f * (1 + pn)) * 1.41421356f : 1.f);
@@ -535,6 +558,37 @@ private:
         if (! alive && v.held && carr == 0) v.active = v.held;
         for (int j = 0; j < OPS; ++j) if (! std::isfinite (v.o[j].y) || ! std::isfinite (v.z[0][0])) { v.active = false; for (int n = 0; n < N; ++n) pvL[n] = pvR[n] = 0; break; }
     }
-    float modS[MAXV][3] {};
+    float modS[MAXV][3] {}; float xg[9] { 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+
+    // Master Out and the clean limiter behind it. Peaks between the samples are estimated too. Below the ceiling the signal is left alone, bit for bit.
+    struct Safe
+    {
+        static constexpr int TP = 12; int la = 72; double sr = 48000, on = 1, g = 1, gr = 0; std::vector<double> dl, dr, need, mn; std::vector<int> q; int w = 0, qh = 0, qn = 0; double sum = 72; long t = 0; std::vector<long> qt; double h[2][TP] {}; float fir[3][TP]; int fw = 0;
+        void reset (double s)
+        {
+            sr = s; la = std::max (16, (int) std::lround (.0015 * s)); dl.assign ((size_t) la + 8, 0); dr = dl; need.assign ((size_t) la, 1); mn.assign ((size_t) la, 1); qt.assign ((size_t) la + 2, 0); qh = qn = 0; w = 0; t = 0; sum = la; g = 1; gr = 0; std::memset (h, 0, sizeof h); fw = 0;
+            for (int p = 0; p < 3; ++p) { double S = 0; const double fr = (p + 1) / 4.0; for (int k = 0; k < TP; ++k) { const double x = k - (TP / 2 - 1) - fr, a = 3.14159265358979 * x, y = std::fabs (x) < 1e-9 ? 1 : std::sin (a) / a, win = .5 + .5 * std::cos (3.14159265358979 * x / (TP / 2 + .5)); fir[p][k] = (float) (y * win); S += y * win; } for (auto& c : fir[p]) c = (float) (c / S); }
+        }
+        void run (double* L, double* R, int n, double gain, bool use)
+        {
+            const double kOn = 1 - std::exp (-1 / (.01 * sr)), rel = 1 - std::exp (-1 / (.12 * sr)); constexpr double C = .977, TC = 1.0; const int D = la + 6, N = la + 8;
+            for (int i = 0; i < n; ++i)
+            {
+                const double l = L[i] * gain, r = R[i] * gain; double pk = std::max (std::fabs (l), std::fabs (r)); if (! std::isfinite (pk)) { L[i] = R[i] = 0; continue; }
+                for (int c = 0; c < 2; ++c) { for (int k = 0; k < TP - 1; ++k) h[c][k] = h[c][k + 1]; h[c][TP - 1] = c ? r : l; }
+                double nd = std::min (1.0, C / std::max (1e-9, std::max (std::fabs (h[0][TP / 2 - 1]), std::fabs (h[1][TP / 2 - 1])))); (void) pk;
+                double far = 0; for (auto& c : h) for (double x : c) far = std::max (far, std::fabs (x));
+                if (far > .7) for (int p = 0; p < 3; ++p) for (int c = 0; c < 2; ++c) { double y = 0; for (int k = 0; k < TP; ++k) y += h[c][k] * fir[p][k]; nd = std::min (nd, TC / std::max (1e-9, std::fabs (y))); }
+                // smallest gain needed over the look-ahead, then a moving average of it: no step ever reaches the sound
+                const int s = (int) (t % la); need[(size_t) s] = nd; const int qs = (int) qt.size(); while (qn > 0 && need[(size_t) (qt[(size_t) ((qh + qn - 1) % qs)] % la)] >= nd) --qn; qt[(size_t) ((qh + qn) % qs)] = t; ++qn; while (qt[(size_t) qh] <= t - la) { qh = (qh + 1) % qs; --qn; }
+                const double m = need[(size_t) (qt[(size_t) qh] % la)]; sum += m - mn[(size_t) s]; mn[(size_t) s] = m; ++t; if (s == 0) { sum = 0; for (double x : mn) sum += x; }
+                double box = sum / la; if (box > .9999999) box = 1; g = box < g ? box : g + (box - g) * rel; if (box == 1 && g > .99999) g = 1;
+                on += ((use ? 1.0 : 0.0) - on) * kOn; if (std::fabs ((use ? 1.0 : 0.0) - on) < 1e-5) on = use ? 1 : 0;
+                dl[(size_t) w] = l; dr[(size_t) w] = r; const int rd = (w - D + N) % N; const double k = on == 1 ? g : 1 + (g - 1) * on; L[i] = dl[(size_t) rd] * k; R[i] = dr[(size_t) rd] * k; w = (w + 1) % N;
+            }
+            gr = -20 * std::log10 (std::max (1e-6, 1 + (g - 1) * on));
+        }
+    };
+    Safe safe;
 };
 }

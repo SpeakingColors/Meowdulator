@@ -70,7 +70,7 @@ struct JGfx : Gfx
     void wood (bool r, float x, float y, float w, float h) override { if (! out (x, y, w, h)) g.drawImage (r ? wr : wl, juce::Rectangle<float> (x, y, w, h)); }
 };
 
-class Editor : public juce::AudioProcessorEditor, private Host, private juce::Timer
+class Editor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private Host, private juce::Timer
 {
 public:
     explicit Editor (Processor& q) : AudioProcessorEditor (q), pr (q), ui (*this)
@@ -117,7 +117,10 @@ private:
         "Studio 87/Meowdulator"); }
     void saveBlob (const std::string& s) override { auto f = folder().getChildFile ("sounds.txt"); if (folder().createDirectory().wasOk()) f.replaceWithText (juce::String::fromUTF8 (s.data(), (int) s.size())); } std::string loadBlob() override { auto f = folder().getChildFile ("sounds.txt"); return f.existsAsFile() && f.getSize() < 32000000 ? f.loadFileAsString().toStdString() : std::string(); }
     void exportText (const std::string& n, const std::string& s) override { chooser = std::make_unique<juce::FileChooser> ("Export", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (juce::File::createLegalFileName (juce::String (n)) + ".meow.txt"), "*.txt"); const juce::String t (s); chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [t] (const juce::FileChooser& c) { if (c.getResult() != juce::File()) c.getResult().replaceWithText (t); }); }
-    void askImport() override { chooser = std::make_unique<juce::FileChooser> ("Import sounds", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.txt"); juce::Component::SafePointer<Editor> me (this); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [me] (const juce::FileChooser& c) { const auto f = c.getResult(); if (me != nullptr && f.existsAsFile() && f.getSize() < 4000000) { me->ui.importText (f.loadFileAsString().toStdString()); me->after(); } }); }
+    static bool readable (const juce::File& f) { return f.existsAsFile() && f.getSize() > 0 && f.getSize() < 32000000 && f.hasFileExtension ("syx;op6program;op6lib;op6all;scl;txt;dx7;bin"); }
+    void take (const juce::Array<juce::File>& l) { int n = 0; for (auto& f : l) { if (! readable (f) || n >= 64) continue; ++n; juce::MemoryBlock m; if (f.loadFileAsData (m)) ui.importData (std::string ((const char*) m.getData(), m.getSize())); } if (n == 0) ui.importData ("x"); after(); }
+    bool isInterestedInFileDrag (const juce::StringArray& l) override { for (auto& s : l) if (readable (juce::File (s))) return true; return false; } void filesDropped (const juce::StringArray& l, int, int) override { juce::Array<juce::File> a; for (auto& s : l) a.add (juce::File (s)); take (a); }
+    void askImport() override { chooser = std::make_unique<juce::FileChooser> ("Import sounds", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.syx;*.op6program;*.op6lib;*.op6all;*.scl;*.dx7;*.bin;*.txt"); juce::Component::SafePointer<Editor> me (this); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [me] (const juce::FileChooser& c) { if (me != nullptr && c.getResults().size() > 0) me->take (c.getResults()); }); }
     void resetSize() override { const int w = defW(); juce::Component::SafePointer<Editor> me (this); juce::MessageManager::callAsync ([me, w] { if (me != nullptr) me->setSize (w, juce::roundToInt (w * Ui::H / Ui::W)); }); } void openLink() override { juce::URL ("https://ko-fi.com/studio87").launchInDefaultBrowser(); }
 };
 juce::AudioProcessorEditor* Processor::createEditor() { return new Editor (*this); }

@@ -1,5 +1,6 @@
 // Reads sounds made for other six operator synths and turns them into Meowdulator sounds.
 //   .syx   banks of 32 voices and single voices in the classic DX7 layout (DX7, TX7, TX816, DX7II voice banks, Dexed cartridges, ...)
+//          banks and single voices of the four operator family (TX81Z, DX11, DX21, DX27, DX100)
 //   .op6program / .op6lib   program files of the opsix family
 // Only the file layout is read. Nothing from any other product is included. Every byte is bounds checked and every value is clamped.
 #pragma once
@@ -15,7 +16,7 @@ inline std::string cleanName (const std::string& s) { std::string o; for (char c
 inline std::string guessCat (const std::string& name, float att, float sus)   // from the name first, then from the envelope
 {
     std::string n; for (char c : name) n += (char) std::tolower ((unsigned char) c); auto h = [&] (std::initializer_list<const char*> l) { for (auto w : l) if (n.find (w) != std::string::npos) return true; return false; };
-    if (h ({ "bass", "bs ", "sub" })) return "Bass"; if (h ({ "bell", "chime", "glock", "vib", "marim", "xylo", "celest", "gong", "tubul", "kalim", "mallet" })) return "Bells"; if (h ({ "brass", "horn", "trump", "tromb", "tuba", "sax", "brs" })) return "Brass";
+    if (h ({ "bassoon", "basson" })) return "Lead"; if (h ({ "bass", "bas ", "bs ", "sub" }) || (n.size() > 3 && n.compare (n.size() - 3, 3, "bas") == 0)) return "Bass"; if (h ({ "bell", "chime", "glock", "vib", "marim", "xylo", "celest", "gong", "tubul", "kalim", "mallet" })) return "Bells"; if (h ({ "brass", "horn", "trump", "tromb", "tuba", "sax", "brs" })) return "Brass";
     if (h ({ "drum", "kick", "snare", "hat", "tom", "perc", "conga", "timp", "cymb", "clap", "bongo", "wood" })) return "Drum"; if (h ({ "pad", "string", "strg", "choir", "voice", "vox", "ensemb", "orch", "warm", "aah", "ooh" })) return "Pad"; if (h ({ "lead", "solo", "sync", "flute", "oboe", "clar", "violin", "harmon" })) return "Lead";
     if (h ({ "piano", "pno", "e.p", "ep ", "rhod", "wurl", "clav", "harps", "organ", "org", "key", "tine", "accord" })) return "Keys"; if (h ({ "pluck", "guit", "gtr", "harp", "koto", "sitar", "banjo", "pizz", "lute" })) return "Pluck"; if (h ({ "stab", "hit" })) return "Stab"; if (h ({ "fx", "sfx", "noise", "laser", "wind", "train", "storm", "explo", "wave", "heli", "ufo" })) return "FX"; if (h ({ "arp", "seq" })) return "Sequence";
     return att > .3f ? "Pad" : sus > .5f ? "Lead" : "Keys";
@@ -99,6 +100,58 @@ struct Dx
         Imported x; std::string nm; for (int k = 0; k < 10; ++k) nm += (char) (u[145 + k] & 127); x.name = cleanName (nm); if (x.name.empty()) x.name = "No name"; x.cat = guessCat (x.name, att, sus); importLevel (q, x.cat); x.text = toText (p); return x;
     }
     static bool blank (const uint8_t* u) { int z = 0; for (int i = 0; i < 6; ++i) z += u[i * 21 + 16] > 0; return z == 0 || std::memcmp (u + 145, "INIT VOICE", 10) == 0; }
+};
+
+// ------------------------------------------------------ four operators ----
+// TX81Z, DX11, DX21, DX27, DX100. Speeds follow the documented envelope of the chip family (18.6 kHz steps of 0.094 dB, a doubling every four rates).
+struct Fx4
+{
+    struct O { int ar = 31, d1 = 31, d2 = 0, rr = 15, dl = 15, ls = 0, rs = 0, am = 0, kv = 0, out = 0, crs = 4, det = 3, fix = 0, rg = 0, fin = 0, w = 0, sh = 0; };
+    O o[4]; int g[25] {}; char nm[11] {};   // g: algorithm, feedback, lfo speed, delay, pitch, amp, sync, wave, pitch range, amp range, transpose, mono, bend, porta mode, porta time ...
+    static int slot (int k) { static const int s[4] = { 3, 1, 2, 0 }; return s[k]; }   // files hold operators 4, 2, 3, 1
+    void name (const uint8_t* d) { for (int i = 0; i < 10; ++i) nm[i] = (char) (d[i] & 127); }
+    void bank (const uint8_t* d)   // 128 packed bytes
+    {
+        for (int k = 0; k < 4; ++k) { auto& x = o[slot (k)]; const uint8_t* b = d + k * 10; const uint8_t* e = d + 73 + k * 2; x.ar = b[0]; x.d1 = b[1]; x.d2 = b[2]; x.rr = b[3]; x.dl = b[4]; x.ls = b[5]; x.am = b[6] >> 6; x.kv = b[6]; x.out = b[7]; x.crs = b[8]; x.rs = b[9] >> 3; x.det = b[9]; x.sh = e[0] >> 4; x.fix = e[0] >> 3; x.rg = e[0]; x.w = e[1] >> 4; x.fin = e[1]; }
+        g[0] = d[40]; g[1] = d[40] >> 3; g[6] = d[40] >> 6; for (int i = 0; i < 4; ++i) g[2 + i] = d[41 + i]; g[7] = d[45]; g[9] = d[45] >> 2; g[8] = d[45] >> 4; g[10] = d[46]; g[11] = d[48] >> 3; g[14] = d[49]; name (d + 57);
+    }
+    void single (const uint8_t* d) { for (int k = 0; k < 4; ++k) { auto& x = o[slot (k)]; const uint8_t* b = d + k * 13; x.ar = b[0]; x.d1 = b[1]; x.d2 = b[2]; x.rr = b[3]; x.dl = b[4]; x.ls = b[5]; x.rs = b[6]; x.am = b[8]; x.kv = b[9]; x.out = b[10]; x.crs = b[11]; x.det = b[12]; } for (int i = 0; i < 25; ++i) g[i] = d[52 + i]; name (d + 77); }
+    void extra (const uint8_t* d) { for (int k = 0; k < 4; ++k) { auto& x = o[slot (k)]; const uint8_t* b = d + k * 5; x.fix = b[0]; x.rg = b[1]; x.fin = b[2]; x.w = b[3]; x.sh = b[4]; } }
+    void clean() { for (auto& x : o) { x.ar &= 31; x.d1 &= 31; x.d2 &= 31; x.rr = std::max (1, x.rr & 15); x.dl &= 15; x.ls = std::min (99, x.ls & 127); x.rs &= 3; x.am &= 1; x.kv &= 7; x.out = std::min (99, x.out & 127); x.crs &= 63; x.det = std::min (6, x.det & 7); x.fix &= 1; x.rg &= 7; x.fin &= 15; x.w &= 7; x.sh &= 3; } static const int m[12] = { 7, 7, 127, 127, 127, 127, 1, 3, 7, 3, 63, 1 }; for (int i = 0; i < 12; ++i) g[i] &= m[i]; for (int i = 2; i < 6; ++i) g[i] = std::min (99, g[i]); g[10] = std::min (48, g[10]); }
+    static double ratio (int c, int f)
+    {
+        static const float a[64] = { .5f, .71f, .78f, .87f, 1, 1.41f, 1.57f, 1.73f, 2, 2.82f, 3, 3.14f, 3.46f, 4, 4.24f, 4.71f, 5, 5.19f, 5.65f, 6, 6.28f, 6.92f, 7, 7.07f, 7.85f, 8, 8.48f, 8.65f, 9, 9.42f, 9.89f, 10, 10.38f, 10.99f, 11, 11.3f, 12, 12.11f, 12.56f, 12.72f, 13, 13.84f, 14, 14.1f, 14.13f, 15, 15.55f, 15.57f, 15.7f, 16.96f, 17.27f, 17.3f, 18.37f, 18.84f, 19.03f, 19.78f, 20.41f, 20.76f, 21.2f, 21.98f, 22.49f, 23.55f, 24.22f, 25.95f };
+        static const float b[64] = { .93f, 1.32f, 1.37f, 1.62f, 1.93f, 2.73f, 3.04f, 3.35f, 2.93f, 4.14f, 3.93f, 4.61f, 5.08f, 4.93f, 5.55f, 6.18f, 5.93f, 6.81f, 6.96f, 6.93f, 7.75f, 8.54f, 7.93f, 8.37f, 9.32f, 8.93f, 9.78f, 10.27f, 9.93f, 10.89f, 11.19f, 10.93f, 12, 12.46f, 11.93f, 12.6f, 12.93f, 13.73f, 14.03f, 14.01f, 13.93f, 15.46f, 14.93f, 15.42f, 15.6f, 15.93f, 16.83f, 17.19f, 17.17f, 18.24f, 18.74f, 18.92f, 19.65f, 20.31f, 20.65f, 21.06f, 21.88f, 22.38f, 22.47f, 23.45f, 24.11f, 25.02f, 25.84f, 27.57f };
+        return c < 4 ? a[c] + (b[c] - a[c]) / 7 * std::min (f, 7) : a[c] + (b[c] - a[c]) / 15 * f;
+    }
+    static double fixed (int rg, int c, int f) { return (c < 4 ? 8 + std::min (f, 7) : 16 * (c / 4) + f) * (double) (1 << rg); }
+    static double steps (int r) { r = std::min (63, std::max (0, r)); return 18643.1 * (4 + (r & 3)) / 8 * std::pow (2.0, (r >> 2) - 11); }   // envelope steps in a second
+
+    Imported convert (int& approx)
+    {
+        clean(); Patch q; float* p = q.p; auto put = [&] (int i, float v) { p[i] = clampP (i, v); }; float r[36], o6[6]; routesFrom (rackAlgos()[(size_t) g[0]], r, o6);
+        const double fbc = g[1] ? std::pow (2.0, g[1] - 6) : 0; const bool wide = fbc > .8; for (int i = 0; i < 36; ++i) put (P_ROUTE + i, i == 21 ? (float) (fbc / 2 / (wide ? 1.05 : .42)) : i % 7 ? r[i] : 0);
+        put (P_FBR, wide); put (P_VEL, 0); put (P_DRIFT, 0); put (P_PHASE, 0); float att = 0, sus = 0, big = 0; int sl_ = 0; bool odd = false;
+        for (int i = 4; i < 6; ++i) { put (op (i, oOn), 0); put (op (i, oLevel), 0); put (op (i, oOut), 0); }
+        for (int i = 0; i < 4; ++i)
+        {
+            const O& x = o[i]; const int rs = 15 >> (3 - x.rs), sh = i == 0 ? 0 : x.sh; auto dbs = [&] (int rate) { return rate ? steps (rate * 2 + rs) * .09375 / (1 << sh) : 0.0; };   // fall in dB a second
+            static const uint8_t lo[20] = { 127, 122, 118, 114, 110, 107, 104, 102, 100, 98, 96, 94, 92, 90, 88, 86, 85, 84, 82, 81 }; const double tl = (x.out < 20 ? lo[x.out] : 99 - x.out) * .75; const float amp = x.out ? (float) std::pow (10.0, -tl / 20) * (x.w == 2 ? .682f : 1) : 0.f;
+            const double tA = x.ar == 0 ? 12 : x.ar * 2 + rs >= 62 ? .001 : 4.63 * 16 / steps (x.ar * 2 + rs), b0 = (x.dl == 0 ? 93 : (15 - x.dl) * 3) / (double) (1 << sh), end = 80; double b = std::min (end, b0), tD = .001, tS = .001, s = b;
+            if (x.d1 == 0) { b = s = 0; } else { tD = b / dbs (x.d1); if (tD > 12) { b = b * 12 / tD; tD = 12; s = b; } else if (x.d2) { const double fl = std::min (end, 96.0 / (1 << sh)); if (b < fl) { s = fl; tS = (s - b) / dbs (x.d2); if (tS > 12) { s = b + (s - b) * 12 / tS; tS = 12; } } } }
+            auto rel = [&] (double d) { return d >= end - .01 ? 0.f : (float) std::pow (10.0, -d / 20); }; const double tR = 80 / (steps (x.rr * 4 + 2 + rs) * .09375);
+            put (op (i, oLevel), std::sqrt (amp)); put (op (i, oOut), o6[i]); put (op (i, oAtt), Dx::t2p (tA / .83)); put (op (i, oDec), Dx::t2p (std::max (.001, tD))); put (op (i, oBrk), rel (b)); put (op (i, oSlp), Dx::t2p (std::max (.001, tS))); put (op (i, oSus), rel (s)); put (op (i, oRel), Dx::t2p (tR)); put (ox (i, oxEG), 1); put (ox (i, oxRK), 1.f / (1 << (3 - x.rs)));
+            static const float kv[8] = { 0, .5f, .61f, .73f, .85f, .97f, 1, 1 }; put (op (i, oVel), kv[x.kv]); put (op (i, oA), 1); put (op (i, oB), 0); put (op (i, oDet), (x.det - 3) * .8f); static const int wv[8] = { 0, 24, 5, 25, 26, 27, 28, 29 }; put (op (i, oWave), (float) wv[x.w]);
+            if (x.fix) { put (op (i, oFixed), 1); put (op (i, oHz), (float) (std::log10 (fixed (x.rg, x.crs, x.fin) / .1) / 5)); } else { const double ra = ratio (x.crs, x.fin); if (ra < 1) { put (op (i, oCoarse), 0); put (op (i, oFine), (float) (ra / .5 - 1)); } else { const double w = std::floor (ra + .0005); put (op (i, oCoarse), (float) w); put (op (i, oFine), (float) std::max (0.0, ra / w - 1)); } }
+            if (x.ls) { put (ox (i, oxKN), 60); put (ox (i, oxKH), -x.ls / 99.f * .33f); odd = true; }
+            const float a0 = amp * o6[i]; if (a0 > big) { big = a0; att = p[op (i, oAtt)]; sus = p[op (i, oSus)]; }
+            static const float am[4] = { 0, 23.9f, 47.8f, 95.6f }; const float ad = x.am ? 1 - std::pow (10.f, -am[g[9]] * g[5] / 99 / 20) : 0; if (ad > .01f && amp > 0 && sl_ < SLOTS) { const float lv = p[op (i, oLevel)]; put (op (i, oLevel), lv * (1 - .5f * ad)); put (mat (sl_, 0), sL1); put (mat (sl_, 2), (float) (dOpL + i)); put (mat (sl_, 3), -.5f * ad * lv); ++sl_; }
+        }
+        static const int shp[4] = { 2, 4, 1, 5 }; put (lfo (0, lShape), (float) shp[g[7]]); const float hz = .07f + 50 * std::pow (g[2] / 99.f, 2.15f); put (lfo (0, lRate), std::log (hz / .02f) / std::log (1500.f)); put (lfo (0, lMode), g[6] ? 1.f : 0.f); if (g[3]) put (lfo (0, lFade), Dx::t2p (std::pow (g[3] / 99.0, 2) * 5));
+        static const float pr[8] = { 0, .05f, .1f, .2f, .5f, 1, 4, 7 }; put (P_L1P, std::sqrt (pr[g[8]] * g[4] / 99 / 12)); put (P_TRANS, (float) g[10] - 24); if (g[11]) put (P_VMODE, 1); approx += odd;
+        Imported z; z.name = cleanName (nm); if (z.name.empty()) z.name = "No name"; z.cat = guessCat (z.name, att, sus); importLevel (q, z.cat); z.text = toText (p); return z;
+    }
+    bool blank() const { return std::strcmp (nm, "INIT VOICE") == 0 || (o[0].out | o[1].out | o[2].out | o[3].out) == 0; }
 };
 
 // ---------------------------------------------------------- op6program -----
@@ -232,8 +285,9 @@ inline bool op6File (const uint8_t* b, size_t n, ImportResult& r)
 // ----------------------------------------------------------- any file -----
 inline ImportResult importFile (const std::string& data)
 {
-    ImportResult r; const uint8_t* b = (const uint8_t*) data.data(); const size_t n = data.size(); uint8_t u[160]; int four = 0, skipped = 0;
+    ImportResult r; const uint8_t* b = (const uint8_t*) data.data(); const size_t n = data.size(); uint8_t u[160]; int skipped = 0; const uint8_t* more = nullptr;
     auto take = [&] { u[155] = 0; if (Dx::blank (u)) { ++skipped; return; } if (r.v.size() < 2000) r.v.push_back (Dx::convert (u)); };
+    auto take4 = [&] (Fx4& x) { if (x.blank()) { ++skipped; return; } if (r.v.size() < 2000) r.v.push_back (x.convert (r.approx)); };
     if (op6File (b, n, r)) { r.msg = r.v.empty() ? "This file has no opsix programs that can be read" : ""; return r; }
     bool sx = false; for (size_t a = 0; a + 6 < n;)
     {
@@ -241,11 +295,13 @@ inline ImportResult importFile (const std::string& data)
         {
             if (b[a + 3] == 9 && a + 6 + 4096 <= n) { for (int k = 0; k < 32; ++k) { Dx::unpack (b + a + 6 + k * 128, u); take(); } a += 6 + 4096; continue; }
             if (b[a + 3] == 0 && a + 6 + 155 <= n) { std::memcpy (u, b + a + 6, 155); take(); a += 6 + 155; continue; }
-            if (b[a + 3] == 4 || b[a + 3] == 3) ++four;
+            if (b[a + 3] == 4 && a + 6 + 4096 <= n) { for (int k = 0; k < 32; ++k) { Fx4 x; x.bank (b + a + 6 + k * 128); take4 (x); } a += 6 + 4096; continue; }
+            if (b[a + 3] == 3 && a + 6 + 93 <= n) { Fx4 x; if (more) x.extra (more); more = nullptr; x.single (b + a + 6); take4 (x); a += 6 + 93; continue; }
+            if (b[a + 3] == 0x7e && a + 16 + 23 <= n && std::memcmp (b + a + 6, "LM  8976AE", 10) == 0) { more = b + a + 16; a += 16 + 23; continue; }   // waves and fine tuning, sent just before the voice
         }
         ++a; while (a < n && b[a] != 0xf7 && b[a] != 0xf0) ++a;
     }
     if (r.v.empty() && ! sx && (n == 4096 || n == 4104 || n == 128 || (n > 4096 && n % 4096 == 0 && n <= 4096 * 64))) { bool ok = true; for (size_t i = 0; i < n && ok; ++i) ok = b[i] < 128; if (ok) for (size_t a = 0; a + 128 <= n - (n == 4104 ? 8 : 0); a += 128) { Dx::unpack (b + a, u); take(); } }
-    if (r.v.empty()) r.msg = four ? "That is a four operator bank (DX21, TX81Z and family). Only six operator banks can be read" : skipped ? "That bank only holds empty sounds" : sx ? "No six operator FM sounds in that SysEx file" : ""; return r;
+    if (r.v.empty()) r.msg = skipped ? "That bank only holds empty sounds" : sx ? "No FM sounds this synth can read in that SysEx file" : ""; return r;
 }
 }

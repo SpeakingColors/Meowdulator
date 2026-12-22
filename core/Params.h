@@ -52,7 +52,7 @@ struct Info { std::string id, name, tip; float mn = 0, mx = 1, def = 0; bool int
 
 inline std::vector<std::string> split (const char* s) { std::vector<std::string> v; std::string c; for (; *s; ++s) if (*s == '|') { v.push_back (c); c.clear(); } else c += *s; v.push_back (c); return v; }
 #define MD_MODES "FM|Ring|Filter|Filter FM|Fold|Comb|Crush|Drive|Phaser|EQ|Echo|Shaper"
-#define MD_WAVES "Sine|Triangle|Saw|Square|Pulse 25|Half Sine|Full Sine|Organ|Hollow|Bell|Glass|Aah|Meow|Saw 5|Square 3|Sine 8-bit|Noise|Pitched Noise|Twin Sine|Fifth|Pulse 12|Ooh|Quarter Sine|Pink Noise"
+#define MD_WAVES "Sine|Triangle|Saw|Square|Pulse 25|Half Sine W3|Full Sine|Organ|Hollow|Bell|Glass|Aah|Meow|Saw 5|Square 3|Sine 8-bit|Noise|Pitched Noise|Twin Sine|Fifth|Pulse 12|Ooh|Quarter Sine|Pink Noise|Pinch W2|Half Pinch W4|Quick Sine W5|Quick Pinch W6|Two Humps W7|Two Pinches W8"
 #define MD_DIVS "4 bars|2 bars|1 bar|1/2|1/4|1/4T|1/8|1/8T|1/16|1/16T|1/32"
 #define MD_SRCS "None|EG Filter|EG Pitch|EG Mod|LFO 1|LFO 2|LFO 3|Velocity|Key|Mod Wheel|Aftertouch|Bend|Random|Lane 1|Lane 2|Lane 3|Lane 4|Macro 1|Macro 2|Macro 3|Macro 4"
 #define MD_DSTS "None|Pitch|Op 1 Pitch|Op 2 Pitch|Op 3 Pitch|Op 4 Pitch|Op 5 Pitch|Op 6 Pitch|Op 1 Level|Op 2 Level|Op 3 Level|Op 4 Level|Op 5 Level|Op 6 Level|Op 1 Bend|Op 2 Bend|Op 3 Bend|Op 4 Bend|Op 5 Bend|Op 6 Bend|Op 1 Tone|Op 2 Tone|Op 3 Tone|Op 4 Tone|Op 5 Tone|Op 6 Tone|FM Amount|Feedback|Cutoff|Resonance|Volume|Pan|LFO 1 Rate|LFO 2 Rate|LFO 3 Rate|Unison Detune|FX Drive|FX Chorus|FX Delay|FX Reverb"
@@ -371,6 +371,12 @@ inline const std::vector<const char*>& classicAlgos()
         "2>1 4>3 3>1 6>5 5>1 =1 *2", "2>1 3>1 6>5 5>4 4>1 =1 *3", "3>2 2>1 6>4 6>5 =145 *6", "3>1 3>2 5>4 6>4 =124 *3", "3>1 3>2 6>4 6>5 =1245 *3", "2>1 6>3 6>4 6>5 =1345 *6", "3>2 6>4 6>5 =1245 *6", "6>3 6>4 6>5 =12345 *6",
         "6>4 6>5 =12345 *6", "3>2 5>4 6>4 =124 *6", "3>2 5>4 6>4 =124 *3", "2>1 5>4 4>3 =136 *5", "4>3 6>5 =1235 *6", "5>4 4>3 =1236 *5", "6>5 =12345 *6", "=123456 *6",
         "4>3 3>2 5>2 6>2 2>1 =1 *6", "3>2 2>1 4>3 5>4 6>5 5>6 =1", "2>1 3>1 5>4 6>4 =14 *6", "3>1 4>1 5>1 6>1 3>2 4>2 5>2 6>2 =12 *6", "4>3 6>5 3>1 5>1 3>2 5>2 =12 *6", "3>1 4>1 3>2 4>2 6>5 =125 *6", "5>1 5>2 5>3 5>4 6>1 6>2 6>3 6>4 =1234 *6", "6>5 5>1 5>2 5>3 5>4 =1234 *6" };
+    return a;
+}
+// The eight wirings of the classic four operator rack and keyboard synths (TX81Z, DX11, DX21, DX100). Operators 5 and 6 rest.
+inline const std::vector<const char*>& rackAlgos()
+{
+    static const std::vector<const char*> a = { "4>3 3>2 2>1 =1 *4", "4>2 3>2 2>1 =1 *4", "3>2 2>1 4>1 =1 *4", "4>3 3>1 2>1 =1 *4", "2>1 4>3 =13 *4", "4>1 4>2 4>3 =123 *4", "4>3 =123 *4", "=1234 *4" };
     return a;
 }
 inline void algoRoutes (int n, float* r36, float* out6)   // cables on or off

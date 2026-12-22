@@ -7,9 +7,9 @@
 #include <memory>
 namespace meowd
 {
-constexpr int CB = 16, MAXV = 96, TS = 2048, MIPS = 11, NW = 21;   // NW band-limited tables
+constexpr int CB = 16, MAXV = 96, TS = 2048, MIPS = 11, NW = 27;   // NW band-limited tables
 constexpr int W_NOISE = 100, W_PNOISE = 101, W_PINK = 102;
-inline int waveSlot (int w) { return w < 16 ? w : w == 16 ? W_NOISE : w == 17 ? W_PNOISE : w == 23 ? W_PINK : w - 2; }   // list position to table
+inline int waveSlot (int w) { return w < 16 ? w : w == 16 ? W_NOISE : w == 17 ? W_PNOISE : w == 23 ? W_PINK : w > 23 ? w - 3 : w - 2; }   // list position to table
 constexpr float TAU = 6.283185307f;
 inline float clampf (float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 inline float ftanh (float x) { x = clampf (x, -3.f, 3.f); const float q = x * x; return x * (27.f + q) / (27.f + 9.f * q); }
@@ -52,6 +52,12 @@ struct Tables
                 case 18: for (int h = 1; h <= H; ++h) { const double a = 2 / (pi * h) * std::sin (pi * h * .125); s[(size_t) h] = 2 * a * std::sin (pi * h * .125); c[(size_t) h] = 2 * a * std::cos (pi * h * .125); } break;
                 case 19: formant ({ { 1, 1, 1 }, { 2, .9, .7 }, { 4, 1.2, .25 }, { 11, 2, .12 } }); break;
                 case 20: for (int h = 1; h <= H; ++h) { double a = 0, b = 0; for (int i = 0; i < 512; ++i) { const double x = i / 512.0, y = x < .25 ? std::sin (2 * pi * x) : x > .5 && x < .75 ? -std::sin (2 * pi * (x - .5)) : 0; a += y * std::sin (2 * pi * h * x); b += y * std::cos (2 * pi * h * x); } if (h < 200) { s[(size_t) h] = a / 256; c[(size_t) h] = b / 256; } } break;
+                case 21: case 22: case 23: case 24: case 25: case 26:   // the shapes of the classic four operator rack synth, drawn after its manual: W2 W4 W5 W6 W7 W8
+                {
+                    auto pinch = [&] (double x) { x -= std::floor (x); const double y = x < .5 ? x : x - .5, z = 1 - std::cos (2 * pi * (y < .25 ? y : .5 - y)); return x < .5 ? z : -z; }; constexpr int M = 4096;
+                    std::vector<double> t (M); for (int i = 0; i < M; ++i) { const double x = (i + .5) / M, q = x < .5; t[(size_t) i] = wv == 21 ? pinch (x) : wv == 22 ? q * pinch (x) : wv == 23 ? q * std::sin (4 * pi * x) : wv == 24 ? q * pinch (2 * x) : wv == 25 ? q * std::fabs (std::sin (4 * pi * x)) : q * std::fabs (pinch (2 * x)); }
+                    for (int h = 1; h < 200; ++h) { double a = 0, b = 0; for (int i = 0; i < M; ++i) { const double z = 2 * pi * h * (i + .5) / M; a += t[(size_t) i] * std::sin (z); b += t[(size_t) i] * std::cos (z); } s[(size_t) h] = a * 2 / M; c[(size_t) h] = b * 2 / M; } break;
+                }
                 default: s[1] = 1; break;
             }
             double norm = 1;
@@ -66,7 +72,7 @@ struct Tables
                     for (int i = 0; i < TS; ++i) acc[(size_t) i] += lz * (a * sn[(size_t) ((h * i) & (TS - 1))] + b * sn[(size_t) ((h * i + TS / 4) & (TS - 1))]);
                 }
                 if (wv == 15) for (auto& x : acc) x = std::round (x * 24) / 24;
-                if (m == 0) { for (double x : acc) pk = std::max (pk, std::fabs (x)); norm = wv == 2 || wv == 3 || wv == 4 || wv == 18 ? .9 : 1 / std::max (.001, pk); }
+                if (m == 0) { for (double x : acc) pk = std::max (pk, std::fabs (x)); norm = wv > 20 ? 1 : wv == 2 || wv == 3 || wv == 4 || wv == 18 ? .9 : 1 / std::max (.001, pk); }
                 for (int i = 0; i < TS; ++i) o[i] = (float) (acc[(size_t) i] * norm); o[TS] = o[0];
             }
         }

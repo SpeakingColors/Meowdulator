@@ -1,0 +1,7 @@
+// Share of energy that is not on the note's harmonics, for high notes.
+#include "../core/Engine.h"
+using namespace meowd;
+int main(){ const int sr=48000,N=48000; for(int q=0;q<2;q++) for(int k=0;k<5;k++){ auto e=std::make_unique<Engine>(); e->p[P_QUAL]=q; e->p[P_DRIFT]=0; e->p[P_VOL]=.4f; for(int i=1;i<6;i++)e->p[op(i,oLevel)]=0; const char*n[]={"sine","saw","FM 50%","FM 100%","saw fold"}; if(k==1||k==4)e->p[op(0,oWave)]=2; if(k==2||k==3){e->p[op(1,oLevel)]=k==2?.7f:1.f;e->p[op(1,oVel)]=0;} if(k==4){e->p[op(0,oMode)]=4;} 
+  for(int nt:{72,96}){ const double f=nt==72?520:2080; e->p[P_TUNE]=(float)(1200*log2(f/(440*pow(2,(nt-69)/12.)))); e->prepare(sr); e->noteOn(nt,1); std::vector<float> L(N),R(N); for(int i=0;i<N;i+=480)e->render(&L[i],&R[i],480); for(int i=0;i<N;i+=480)e->render(&L[i],&R[i],480);
+   // Hann windowed spectrum below 18 kHz: loudest bin that is not a harmonic, against the loudest harmonic
+   std::vector<double> w(N); for(int i=0;i<N;i++) w[i]=L[i]*(.5-.5*cos(6.283185307179586*i/N)); double on=0,off=0; for(int b=40;b<18000;b+=nt==72?4:8){ const int near=(int)std::lround(std::fabs(b-std::round(b/f)*f)); double cw=2*cos(6.283185307179586*b/N),s1=0,s2=0; for(int i=0;i<N;i++){const double x=w[i]+cw*s1-s2;s2=s1;s1=x;} const double m=s1*s1+s2*s2-cw*s1*s2; if(near<3) on=std::max(on,m); else if(near>6) off=std::max(off,m);} printf("%-9s %s note %d: worst stray tone %.0f dB\n",n[k],q?"4x":"2x",nt,10*log10((off+1e-20)/on)); } } }

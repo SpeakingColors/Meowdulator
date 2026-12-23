@@ -31,7 +31,7 @@ enum FxP { xDrive, xTrans, xFuzz, xDrvMix, xChoRate, xChoDepth, xChoMix, xDlyTyp
            xEq, EQB = 8, EQK = 10, FXN = xEq + EQB * EQK };
 enum EqK { qOn, qTy, qF, qG, qQ, qDy, qTh, qDg, qSa, qAm };
 constexpr int MORE = 5, NOFF = -25;   // extra notes per step; -25 means no note
-constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, P_MPE = P_XON + 9, P_PLAY = P_MPE + 1, P_MEL = P_PLAY + 1, P_SCENE = P_MEL + 1, P_ACC = P_SCENE + 1, P_SACC = P_ACC + 1, P_SSLD = P_SACC + STEPS, P_DHP = P_SSLD + STEPS, P_DLP = P_DHP + 1, P_DSL = P_DLP + 1, P_RSL = P_DSL + 1, NP = P_RSL + 1;
+constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, P_MPE = P_XON + 9, P_PLAY = P_MPE + 1, P_MEL = P_PLAY + 1, P_SCENE = P_MEL + 1, P_ACC = P_SCENE + 1, P_SACC = P_ACC + 1, P_SSLD = P_SACC + STEPS, P_DHP = P_SSLD + STEPS, P_DLP = P_DHP + 1, P_DSL = P_DLP + 1, P_RSL = P_DSL + 1, P_SHW = P_RSL + 1, P_LXW = P_SHW + 1, NP = P_LXW + 1;
 enum OxP { oxTy, oxKN, oxKL, oxKH, oxRK, oxEG };   // later additions per operator, kept at the end so old ids stay put
 inline int ox (int i, int k) { return P_OX + i * OXN + k; }
 enum XOn { onDrive, onEq, onOpto, onMotA, onMotB, onDelay, onReverb, onUp, onPaw };
@@ -215,10 +215,10 @@ inline const std::vector<Info>& table()
         f (fx (xRevDamp), "xrdamp", "Reverb Damp", .5f, 1, .82f, U_CUT, "Highs above this fade first.");
         f (fx (xRevPre), "xrpre", "Pre Delay", 0, 200, 15, U_MS, "Gap before the reverb, keeps the hit clear.");
         f (fx (xRevMod), "xrmod", "Reverb Mod", 0, 1, .4f, U_PCT, "Slow movement in the tail.");
-        f (fx (xRevShim), "xrshim", "Shimmer", 0, 1, 0, U_PCT, "Octave-up glow in the tail.");
+        f (fx (xRevShim), "xrshim", "Shimmer Voice 1", 0, 1, 1, U_PCT, "How loud the first shimmer voice is. Shimmer Wet turns the whole shimmer up.");
         f (fx (xRevHp), "xrhp", "Reverb Low Cut", 0, .6f, .35f, U_CUT, "Keeps the reverb out of the bass.");
         f (fx (xRevLp), "xrlp", "Reverb High Cut", .5f, 1, .9f, U_CUT, "Softens the top of the reverb.");
-        f (fx (xRevMix), "xrmix", "Reverb Mix", 0, 1, 0, U_PCT, "Amount of reverb. Zero is off.");
+        f (fx (xRevMix), "xrmix", "Reverb Wet", 0, 1, 0, U_PCT, "How much of the chosen reverb you hear. Zero is off.");
         f (fx (xOpPr), "xopr", "Opto Squeeze", 0, 100, 30, U_INT, "How hard the slow, smooth leveller works.");
         f (fx (xOpGn), "xogn", "Opto Gain", 0, 100, 50, U_INT, "Level after the leveller. 50 is neutral.");
         f (fx (xOpMix), "xomix", "Opto Mix", 0, 1, 0, U_PCT, "Amount of levelling. Zero is off.");
@@ -239,10 +239,10 @@ inline const std::vector<Info>& table()
         c (fx (xDlyClr), "xdclr", "Clear Echoes", "Never|New note|Beat|Bar|2 bars|4 bars", 0, "Wipes old echoes on a new note or on the grid, for tidy or gated delays.");
         f (fx (xRevColor), "xrcol", "Reverb Color", -1, 1, 0, U_BI, "Dark to bright tilt of the Velvet type.");
         f (fx (xRevLevel), "xrlev", "Reverb Level", 0, 2, 1, U_PCT, "Loudness of the reverb alone.");
-        f (fx (xRevSt), "xrsh1", "Shimmer Pitch", -12, 24, 12, U_SEMI, "Pitch of the first shimmer voice."); f (fx (xRevShim2), "xrshim2", "Shimmer 2", 0, 1, 0, U_PCT, "Second shimmer voice in the tail."); f (fx (xRevSt2), "xrsh2", "Shimmer 2 Pitch", -12, 24, 7, U_SEMI, "Pitch of the second shimmer voice. A fifth above the first sounds huge.");
+        f (fx (xRevSt), "xrsh1", "Shimmer Pitch", -12, 24, 12, U_SEMI, "Pitch of the first shimmer voice."); f (fx (xRevShim2), "xrshim2", "Shimmer Voice 2", 0, 1, 0, U_PCT, "How loud the second shimmer voice is. Try it a fifth above."); f (fx (xRevSt2), "xrsh2", "Shimmer 2 Pitch", -12, 24, 7, U_SEMI, "Pitch of the second shimmer voice. A fifth above the first sounds huge.");
         v[(size_t) fx (xRevSt)].integer = v[(size_t) fx (xRevSt2)].integer = true;
         f (fx (xRevSpec), "xrspec", "Reverb Shape", 0, 1, .5f, U_PCT, "Spring: tension. Gated: how long the gate stays open. Reverse: length of the backwards swell.");
-        f (fx (xLexMix), "xlmix", "Lexicat Blend", 0, 1, 0, U_PCT, "From the chosen reverb (left) to our Lexicat (right). In between both play."); c (fx (xLexMode), "xlmode", "Lexicat Mode", "Hall|Random Hall|Plate|Chamber|Room", 0, "Lexicat's own rooms.");
+        f (fx (xLexMix), "xlmix", "Lexicat Blend (old)", 0, 1, 0, U_PCT, "Kept so that automation from older projects still works. Use Lexicat Wet."); c (fx (xLexMode), "xlmode", "Lexicat Mode", "Hall|Random Hall|Plate|Chamber|Room", 0, "Lexicat's own rooms.");
         f (fx (xLexBass), "xlbass", "Lexicat Bass", .2f, 2, 1, U_X, "Low end decay compared with the mids."); f (fx (xLexX), "xlx", "Lexicat Crossover", .2f, .7f, .466f, U_CUT, "Where bass ends and mids begin."); f (fx (xLexShape), "xlshape", "Lexicat Shape", 0, 1, .5f, U_PCT, "How the start of the tail builds up."); f (fx (xLexSpread), "xlspr", "Lexicat Spread", 0, 1, .5f, U_PCT, "How long that build-up lasts."); f (fx (xLexDiff), "xldiff", "Lexicat Diffusion", 0, 1, .7f, U_PCT, "Grainy to smooth."); f (fx (xLexSpin), "xlspin", "Lexicat Spin", 0, 1, .5f, U_PCT, "Speed of the movement in the tail."); f (fx (xLexWander), "xlwan", "Lexicat Wander", 0, 1, .5f, U_PCT, "Depth of the movement in the tail."); f (fx (xLexEarly), "xlear", "Lexicat Early", 0, 1, .5f, U_PCT, "Level of the first reflections.");
         c (fx (xOpMode), "xomode", "Opto Mode", "Compress|Limit", 0, "Compress is gentle (about 3:1), Limit is firm (about 10:1).");
         f (fx (xMbX1), "xmx1", "Multiband Split 1", .1f, .45f, .2507f, U_CUT, "Border between low and low mid."); f (fx (xMbX2), "xmx2", "Multiband Split 2", .45f, .72f, .6123f, U_CUT, "Border between low mid and high mid."); f (fx (xMbX3), "xmx3", "Multiband Split 3", .72f, .97f, .87f, U_CUT, "Border between high mid and high.");
@@ -278,6 +278,7 @@ inline const std::vector<Info>& table()
         c (P_MPE, "mpe", "MPE", "Auto|Off|24|48|96", 0, "For keyboards where every finger bends its own note. Auto notices such a keyboard by itself and uses the usual range of 48. Pick a number if your controller uses another range. Slide and Aftertouch on the MATRIX page then follow each finger.");
         f (P_DHP, "dlhp", "Delay Low Cut", 0, .7f, 0, U_CUT, "Keeps the echoes out of the bass, so kick and bass stay clear. All the way down is off."); f (P_DLP, "dllp", "Delay High Cut", .45f, 1, 1, U_CUT, "Takes the top off the echoes so they sit behind. All the way up is off. Tone darkens each repeat more, this one cuts them all alike.");
         c (P_DSL, "dlsl", "Delay Cut Slope", "6 dB|12 dB|24 dB", 1, "How steep the two cuts of the delay are, per octave. 24 dB is a clean wall."); c (P_RSL, "rvsl", "Reverb Cut Slope", "6 dB|12 dB|24 dB", 0, "How steep the two cuts of the reverb are, per octave. 24 dB is a clean wall.");
+        f (P_SHW, "shwet", "Shimmer Wet", 0, 1, 0, U_PCT, "How much of the tail climbs in octaves. Zero is off. It glows inside the reverb and Lexicat, so one of them has to be up."); f (P_LXW, "lxwet", "Lexicat Wet", 0, 1, 0, U_PCT, "How much of Lexicat you hear. Zero is off. It plays alone or together with the reverb.");
         c (P_PLAY, "play", "Play Melody", OO, 0, "Plays the chosen melody. It can be automated, and follows the song position while your DAW is playing.");
         { std::string m; for (int k = 0; k < 24; ++k) m += (k < (int) riffs().size() ? std::string (riffs()[(size_t) k].name) : "Spare " + std::to_string (k + 1)) + "|"; for (int k = 1; k <= 8; ++k) m += "Mine " + std::to_string (k) + (k < 8 ? "|" : ""); c (P_MEL, "melody", "Melody", m.c_str(), 0, "Which melody the Play button uses."); }
         { std::string m = "None"; for (int k = 1; k <= 16; ++k) m += "|Scene " + std::to_string (k); c (P_SCENE, "scene", "Scene", m.c_str(), 0, "Switches to one of the sixteen sounds you stored on the SOUNDS page. Automate this one to change sounds in the middle of a song."); }
@@ -325,11 +326,18 @@ struct Patch   // kept on the heap: the factory list makes a hundred of these an
     std::vector<float> mem; float* p; Patch() : mem ((size_t) NP), p (mem.data()) { init(); } Patch (const Patch& o) : mem (o.mem), p (mem.data()) {} Patch& operator= (const Patch& o) { mem = o.mem; p = mem.data(); return *this; }
     void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
 inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE || i == P_MPE || i == P_PLAY || i == P_MEL || i == P_SCENE; }   // belongs to the plugin, not to a sound
-inline std::string toText (const float* p) { std::string s; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && std::fabs (p[i] - t[(size_t) i].def) > 1e-5f) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
+inline std::string toText (const float* p) { std::string s; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && (i == P_SHW || std::fabs (p[i] - t[(size_t) i].def) > 1e-5f)) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
+// Before v0.6.1 one mix fed a blend of reverb and Lexicat, and shimmer had no wet knob. The sound stays the same.
+inline void oldReverb (float* p, bool newShim, bool hasV1)
+{
+    if (! newShim) { float& a = p[fx (xRevShim)]; float& b = p[fx (xRevShim2)]; if (! hasV1) a = 0; const float m = std::max (a, b); p[P_SHW] = m; if (m > 0) { a /= m; b /= m; } else a = 1; }
+    float& bl = p[fx (xLexMix)]; if (bl > 0) { float& mx = p[fx (xRevMix)]; p[P_LXW] = clampP (P_LXW, p[P_LXW] + mx * bl); mx *= 1 - bl; bl = 0; }
+}
 inline void fromText (const std::string& s, float* p)   // unknown names and bad numbers are ignored
 {
     const auto& t = table(); for (int i = 0; i < NP; ++i) if (! isGlobal (i)) p[i] = t[(size_t) i].def;
-    size_t a = 0; while (a < s.size()) { size_t e = s.find_first_of (" \n\r\t", a); if (e == std::string::npos) e = s.size(); const size_t q = s.find ('=', a); if (q != std::string::npos && q < e) { const int i = find (s.substr (a, q - a)); if (i >= 0 && ! isGlobal (i)) p[i] = clampP (i, (float) std::atof (s.substr (q + 1, e - q - 1).c_str())); } a = e + 1; }
+    size_t a = 0; bool ns = false, v1 = false; while (a < s.size()) { size_t e = s.find_first_of (" \n\r\t", a); if (e == std::string::npos) e = s.size(); const size_t q = s.find ('=', a); if (q != std::string::npos && q < e) { const int i = find (s.substr (a, q - a)); ns |= i == P_SHW; v1 |= i == fx (xRevShim); if (i >= 0 && ! isGlobal (i)) p[i] = clampP (i, (float) std::atof (s.substr (q + 1, e - q - 1).c_str())); } a = e + 1; }
+    oldReverb (p, ns, v1);
 }
 
 // ---------- 40 routing templates of our own: "a>b" cables, "=ab" operators that are heard, "*a" feedback ----------

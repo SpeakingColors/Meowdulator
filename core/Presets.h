@@ -6,9 +6,9 @@
 namespace meowd
 {
 struct Preset { std::string name, cat, tip, text; };
-struct B   // small builder
+struct B   // small builder; reverb, Lexicat and shimmer are written the old way (one mix, one blend) and turned into wet knobs in add
 {
-    Patch q; B() { algo (0); for (int i = 1; i < OPS; ++i) q.p[op (i, oLevel)] = 0; }
+    Patch q; B() { q.p[fx (xRevShim)] = 0; algo (0); for (int i = 1; i < OPS; ++i) q.p[op (i, oLevel)] = 0; }
     B& s (int i, float v) { q.p[i] = clampP (i, v); return *this; }
     B& algo (int n) { algoRoutes (n, q.p + P_ROUTE, o6); for (int i = 0; i < 6; ++i) q.p[op (i, oOut)] = o6[i]; for (int i = 0; i < 6; ++i) q.p[route (i, i)] = 0; return *this; }
     B& algo (const char* name) { for (size_t i = 0; i < algos().size(); ++i) if (! std::strcmp (algos()[i].name, name)) return algo ((int) i); return *this; }
@@ -60,7 +60,7 @@ inline const std::vector<Preset>& presets()
 {
     static const std::vector<Preset> P = []
     {
-        std::vector<Preset> v; auto add = [&] (const char* n, const char* c, const char* tip, const B& b) { Patch q = b.q; q.p[P_TRIM] = trimFor (n);
+        std::vector<Preset> v; auto add = [&] (const char* n, const char* c, const char* tip, const B& b) { Patch q = b.q; oldReverb (q.p, false, true); q.p[P_TRIM] = trimFor (n);
             // every factory sound answers to the four macros: 1 bite, 2 length, 3 colour, 4 space. At zero nothing changes.
             bool wired = false, self = false; for (int i = 0; i < 36; ++i) (i % 7 ? wired : self) |= q.p[P_ROUTE + i] > 0;
             const int to[4] = { wired ? (int) dFM : (int) dXDrv, dDec, q.p[P_FON] > .5f ? (int) dCut : self ? (int) dFb : (int) dXCho, dXRev }; const float am[4] = { .4f, .6f, .3f, .4f };

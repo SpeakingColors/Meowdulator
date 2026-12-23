@@ -66,7 +66,8 @@ void Processor::getStateInformation (juce::MemoryBlock& d)
 void Processor::setStateInformation (const void* d, int n)
 {
     auto x = getXmlFromBinary (d, n); if (x == nullptr || ! x->hasTagName ("MEOWDULATOR")) return; const auto& t = table();
-    for (int i = 0; i < NP; ++i) { const float v = i == P_PLAY ? 0.f : clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); ovOn[i] = false; if (par[i] != nullptr) par[i]->setValueNotifyingHost (par[i]->convertTo0to1 (v)); }
+    std::vector<float> in ((size_t) NP); for (int i = 0; i < NP; ++i) in[(size_t) i] = i == P_PLAY ? 0.f : clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); oldReverb (in.data(), x->hasAttribute ("shwet"), x->hasAttribute ("xrshim"));
+    for (int i = 0; i < NP; ++i) { const float v = in[(size_t) i]; ovOn[i] = false; if (par[i] != nullptr) par[i]->setValueNotifyingHost (par[i]->convertTo0to1 (v)); }
     sceneSync = true; sceneHit = 0; setProject (x->getStringAttribute ("project").toStdString());
     soundName = x->getStringAttribute ("sound", "Purr Piano").substring (0, 40); soundId = x->getIntAttribute ("soundId", -1); edited = x->getBoolAttribute ("edited"); editorW = x->getIntAttribute ("width");
 }
@@ -96,13 +97,13 @@ public:
         med = juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowCondensedMedium_ttf, BinaryData::BarlowCondensedMedium_ttfSize); semi = juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowCondensedSemiBold_ttf, BinaryData::BarlowCondensedSemiBold_ttfSize);
         wl = juce::ImageFileFormat::loadFrom (BinaryData::woodleft_jpg, (size_t) BinaryData::woodleft_jpgSize); wr = juce::ImageFileFormat::loadFrom (BinaryData::woodright_jpg, (size_t) BinaryData::woodright_jpgSize);
         ui.loadSettings(); pull(); ui.curName = pr.soundName.toStdString(); ui.cur = pr.soundId; ui.edited = pr.edited; setOpaque (true); setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (true);
-        border = std::make_unique<juce::ResizableBorderComponent> (this, getConstrainer()); setResizable (true, false); getConstrainer()->setFixedAspectRatio (Ui::W / Ui::H); setResizeLimits (700, 430, 2800, 1720); addAndMakeVisible (*border); border->setBorderThickness (juce::BorderSize<int> (5)); const int w = pr.editorW >= 700 && pr.editorW <= 2800 ? pr.editorW : defW(); setSize (w, juce::roundToInt (w * Ui::H / Ui::W)); ready = true; startTimerHz (30);
+        border = std::make_unique<juce::ResizableBorderComponent> (this, getConstrainer()); setResizable (true, false); getConstrainer()->setFixedAspectRatio (ui.winW() / ui.winH()); setResizeLimits (700, 430, 2800, 1720); addAndMakeVisible (*border); border->setBorderThickness (juce::BorderSize<int> (5)); const int w = pr.editorW >= 700 && pr.editorW <= 2800 ? pr.editorW : defW(); shapeW = ui.winW(); setSize (w, juce::roundToInt (w * ui.winH() / ui.winW())); ready = true; startTimerHz (30);
     }
     ~Editor() override { stopTimer(); for (int k = 0; k < 128; ++k) if (comp[k]) pr.keys.noteOff (1, k, 0); }
-    void paint (juce::Graphics& g) override { const float s = (float) getWidth() / Ui::W; g.addTransform (juce::AffineTransform::scale (s)); g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality); JGfx x (g, med, semi, wl, wr); ui.zoomPct = juce::roundToInt (s * 100); ui.draw (x); }
+    void paint (juce::Graphics& g) override { const float s = (float) getWidth() / ui.winW(); g.addTransform (juce::AffineTransform::scale (s)); g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality); JGfx x (g, med, semi, wl, wr); ui.zoomPct = juce::roundToInt (s * 100); ui.draw (x); }
     void resized() override { border->setBounds (getLocalBounds()); if (ready) pr.editorW = getWidth(); }
     void mouseMove (const juce::MouseEvent& e) override { ev (0, e); } void mouseDown (const juce::MouseEvent& e) override { grabKeyboardFocus(); ev (1, e); } void mouseDrag (const juce::MouseEvent& e) override { ev (3, e); } void mouseUp (const juce::MouseEvent& e) override { ev (2, e); } void mouseExit (const juce::MouseEvent&) override { ui.leave(); }
-    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { const float s = Ui::W / (float) getWidth(); const float d = w.deltaY * (w.isReversed ? -1.f : 1.f); if (d != 0) { ui.scroll (juce::jlimit (-2.f, 2.f, d * 5), e.position.x * s, e.position.y * s); after(); } }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { const float s = ui.winW() / (float) getWidth(); const float d = w.deltaY * (w.isReversed ? -1.f : 1.f); if (d != 0) { ui.scroll (juce::jlimit (-2.f, 2.f, d * 5), e.position.x * s, e.position.y * s); after(); } }
     bool keyPressed (const juce::KeyPress& k) override
     {
         if (k.getModifiers().isCommandDown()) { if (k.getKeyCode() == 'Z' || k.getKeyCode() == 'z') { ui.undo (k.getModifiers().isShiftDown() ? 1 : -1); after(); return true; } return false; }
@@ -111,9 +112,15 @@ public:
     }
 private:
     Processor& pr; Ui ui; juce::Typeface::Ptr med, semi; juce::Image wl, wr; std::unique_ptr<juce::ResizableBorderComponent> border; std::unique_ptr<juce::FileChooser> chooser; bool ready = false; bool comp[128] {}; bool held[NP] {};
-    int defW() const { if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) { const auto a = d->userArea; return juce::jlimit (700, 1400, std::min ((int) (a.getWidth() * .92), (int) ((a.getHeight() * .88) * Ui::W / Ui::H))); } return 1200; }
-    void ev (int t, const juce::MouseEvent& e) { const float s = Ui::W / (float) getWidth(); ui.mouse (t, e.position.x * s, e.position.y * s, e.mods.isShiftDown(), e.getNumberOfClicks() == 2 ? 2 : 1, e.mods.isRightButtonDown()); after(); }
-    void after() { pr.soundName = juce::String (ui.curName); pr.soundId = ui.cur; pr.edited = ui.edited; repaint(); }
+    int defW() const { if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) { const auto a = d->userArea; return juce::jlimit (700, (int) ui.winW(), std::min ((int) (a.getWidth() * .92), (int) ((a.getHeight() * .88) * ui.winW() / ui.winH()))); } return 1200; }
+    void ev (int t, const juce::MouseEvent& e) { const float s = ui.winW() / (float) getWidth(); ui.mouse (t, e.position.x * s, e.position.y * s, e.mods.isShiftDown(), e.getNumberOfClicks() == 2 ? 2 : 1, e.mods.isRightButtonDown()); after(); }
+    void fit()   // the extra large text has a slightly larger window
+    {
+        if (std::fabs (ui.winW() - shapeW) < .5f) return; const float k = ui.winW() / shapeW; shapeW = ui.winW(); getConstrainer()->setFixedAspectRatio (ui.winW() / ui.winH()); const int w = juce::jlimit (700, 2800, juce::roundToInt (getWidth() * k));
+        juce::Component::SafePointer<Editor> me (this); juce::MessageManager::callAsync ([me, w] { if (me != nullptr) me->setSize (w, juce::roundToInt (w * me->ui.winH() / me->ui.winW())); });
+    }
+    float shapeW = Ui::W;
+    void after() { fit(); pr.soundName = juce::String (ui.curName); pr.soundId = ui.cur; pr.edited = ui.edited; repaint(); }
     bool pull() { bool ch = false; for (int i = 0; i < NP; ++i) { const float v = pr.get (i); if (std::fabs (v - ui.p[i]) > 1e-6f) { ui.p[i] = v; ch = true; } } return ch; }
     void timerCallback() override
     {
@@ -121,7 +128,7 @@ private:
         ui.webSr = (float) pr.rate.load(); pr.nameScene(); bool d = pull(); if (ui.curName != pr.soundName.toStdString()) { ui.curName = pr.soundName.toStdString(); ui.cur = pr.soundId; ui.edited = pr.edited; d = true; }
         { const juce::SpinLock::ScopedLockType l (pr.snapLock); ui.live = pr.snap; pr.snapWanted = true; } for (int n = 0; n < 128; ++n) { const bool o = pr.keys.isNoteOnForChannels (0xffff, n); if (o != lit[n]) { lit[n] = o; ui.extNote (n, o); d = true; } }
         const bool quiet = ui.live.voices == 0 && ui.live.pkL < 1e-6f; if (ui.tick (1 / 30.f) || d) { repaint(); idle = 0; return; } idle = quiet ? idle + 1 : 0; if (idle > 45) return;   // still for a while: stop animating
-        const float s = (float) getWidth() / Ui::W; for (auto& r : ui.dyn) repaint (juce::Rectangle<float> (r.x * s, r.y * s, r.w * s, r.h * s).getSmallestIntegerContainer().expanded (1));
+        const float s = (float) getWidth() / ui.winW(), sx = s * ui.kx(), sy = s * ui.ky(); for (auto& r : ui.dyn) repaint (juce::Rectangle<float> (r.x * sx, r.y * sy, r.w * sx, r.h * sy).getSmallestIntegerContainer().expanded (1));
     }
     bool lit[128] {}; int idle = 0;
     // ----- Host -----
@@ -140,7 +147,7 @@ private:
     void take (const juce::Array<juce::File>& l) { int n = 0; for (auto& f : l) { if (! readable (f) || n >= 64) continue; ++n; juce::MemoryBlock m; if (f.loadFileAsData (m)) ui.importData (std::string ((const char*) m.getData(), m.getSize())); } if (n == 0) ui.importData ("x"); after(); }
     bool isInterestedInFileDrag (const juce::StringArray& l) override { for (auto& s : l) if (readable (juce::File (s))) return true; return false; } void filesDropped (const juce::StringArray& l, int, int) override { juce::Array<juce::File> a; for (auto& s : l) a.add (juce::File (s)); take (a); }
     void askImport() override { chooser = std::make_unique<juce::FileChooser> ("Import sounds", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.syx;*.op6program;*.op6lib;*.dx7x;*.op6all;*.scl;*.dx7;*.bin;*.txt"); juce::Component::SafePointer<Editor> me (this); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [me] (const juce::FileChooser& c) { if (me != nullptr && c.getResults().size() > 0) me->take (c.getResults()); }); }
-    void resetSize() override { const int w = defW(); juce::Component::SafePointer<Editor> me (this); juce::MessageManager::callAsync ([me, w] { if (me != nullptr) me->setSize (w, juce::roundToInt (w * Ui::H / Ui::W)); }); } void openLink() override { juce::URL ("https://ko-fi.com/studio87").launchInDefaultBrowser(); } void openGitHub() override { studio87link::openGitHub ("Meowdulator"); } bool openUpdater() override { return studio87link::openUpdater ("Meowdulator", false); }
+    void resetSize() override { const int w = defW(); juce::Component::SafePointer<Editor> me (this); juce::MessageManager::callAsync ([me, w] { if (me != nullptr) me->setSize (w, juce::roundToInt (w * me->ui.winH() / me->ui.winW())); }); } void openLink() override { juce::URL ("https://ko-fi.com/studio87").launchInDefaultBrowser(); } void openGitHub() override { studio87link::openGitHub ("Meowdulator"); } bool openUpdater() override { return studio87link::openUpdater ("Meowdulator", false); }
 };
 juce::AudioProcessorEditor* Processor::createEditor() { return new Editor (*this); }
 }

@@ -17,7 +17,7 @@ inline std::vector<int> blockIds (int b)
         case bMotA: add ({ xMTyA, xChoRate, xChoDepth, xMFbA, xMWdA, xMNoA, xChoMix }); break;
         case bMotB: add ({ xMTyB, xMRtB, xMDpB, xMFbB, xMWdB, xMNoB, xMMxB }); break;
         case bDelay: for (int k = xDlyType; k <= xDlyMix; ++k) r.push_back (fx (k)); add ({ xDlySync, xDlyMs, xDlyClr }); r.push_back (P_DHP); r.push_back (P_DLP); r.push_back (P_DSL); break;
-        case bReverb: for (int k = xRevType; k <= xRevMix; ++k) r.push_back (fx (k)); for (int k = xRevColor; k <= xLexEarly; ++k) r.push_back (fx (k)); r.push_back (P_RSL); break;
+        case bReverb: r.push_back (P_SHW); r.push_back (P_LXW); for (int k = xRevType; k <= xRevMix; ++k) r.push_back (fx (k)); for (int k = xRevColor; k <= xLexEarly; ++k) r.push_back (fx (k)); r.push_back (P_RSL); break;
         case bUp: add ({ xOtt }); break;
         case bPaw: add ({ xDmAmt, xDmMix }); for (int k = xMbX1; k < xLimPush; ++k) r.push_back (fx (k)); break;
         default: add ({ xLimPush, xLimCeil });
@@ -26,6 +26,12 @@ inline std::vector<int> blockIds (int b)
 }
 inline float cutOf (float hz) { return std::log (hz / 20) / 6.9077553f; }
 inline float lfoKnob (float hz) { return std::min (1.f, std::max (0.f, std::log (hz / .05f) / std::log (160.f))); }
+// a reverb setting from before the wet knobs
+inline void oldReverbPairs (std::vector<std::pair<int, float>>& v)
+{
+    for (auto& x : v) if (x.first == P_SHW) return; Patch q; bool v1 = false; for (auto& x : v) { q.p[x.first] = x.second; v1 |= x.first == fx (xRevShim); } oldReverb (q.p, false, v1);
+    for (int i : { fx (xRevShim), fx (xRevShim2), fx (xLexMix), fx (xRevMix), (int) P_SHW, (int) P_LXW }) { bool has = false; for (auto& x : v) if (x.first == i) { x.second = q.p[i]; has = true; } if (! has) v.push_back ({ i, q.p[i] }); }
+}
 // What each motion effect calls its knobs, which ones it uses, and where they start when you pick it.
 struct Motion { const char* name; const char* kn[6]; float def[6]; const char* what; };   // rate, depth, feedback, width, voices, mix
 inline const Motion& motion (int t)
@@ -96,6 +102,7 @@ inline std::vector<FxPreset> makeFx (int b)
         M ("Master Glue", "Low ratios, slow.", 1, 120, 2800, 9000, { -22, 1.5f }, { -22, 1.8f }, { -22, 1.6f }, { -22, 1.5f }, 2, 1.5f); M ("New York Parallel", "Crushed copy under the clean sound.", .35f, 110, 500, 5000, { -26, 6, 3 }, { -26, 6, 3 }, { -26, 6, 3 }, { -26, 6, 3 }, .4f); M ("Lead Tamer", "Mids and highs stay in line.", 1, 250, 1500, 4500, { 0, 1 }, { -20, 3 }, { -20, 4 }, { -24, 3 }); M ("Low End Control", "Keeps the sub steady.", 1, 90, 1000, 8000, { -26, 6, 1, -1 }, { -14, 1.5f }, { 0, 1 }, { 0, 1 }); M ("Squash And Release", "Pumps on purpose.", .55f, 100, 450, 4500, { -34, 10, 3 }, { -34, 10, 3 }, { -34, 10, 3 }, { -34, 10, 3 }, .15f, .7f);
     }
     else { add ("Clean", "Only catches peaks.", { F (xLimPush, 0), F (xLimCeil, -.3f) }); add ("Louder", "3 dB more.", { F (xLimPush, 3), F (xLimCeil, -.3f) }); add ("Loud", "6 dB more, still clean.", { F (xLimPush, 6), F (xLimCeil, -.3f) }); add ("Brick", "Dense and flat.", { F (xLimPush, 10), F (xLimCeil, -.5f) }); add ("Headroom", "Leaves 3 dB for your mix.", { F (xLimPush, 0), F (xLimCeil, -3) }); }
+    if (b == bReverb) for (auto& x : r) oldReverbPairs (x.v);
     return r;
 }
 inline const std::vector<FxPreset>& fxPresets (int b) { static const std::vector<std::vector<FxPreset>> all = [] { std::vector<std::vector<FxPreset>> a; for (int k = 0; k < NBLOCK; ++k) a.push_back (makeFx (k)); return a; }(); return all[(size_t) b]; }

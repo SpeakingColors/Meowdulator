@@ -8,5 +8,5 @@ New in 0.4
 - Plain algorithm: six oscillators side by side, no FM, for subtractive sounds
 - All algorithms on one page you can scroll: ready made, DX7 and Dexed, opsix, TX81Z and your own
 - Cancel while editing an algorithm puts the old wiring back; a double click no longer slips through to the knobs behind
-- Fixed: opsix programs saved from the hardware editor and the plugin now import
+- Fixed: real .op6program files did not import; now they do
 - New: DX7 V presets (.dx7x) import

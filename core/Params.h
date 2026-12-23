@@ -112,13 +112,13 @@ inline const std::vector<Info>& table()
             else f (route (i, j), "r" + a + b, "Op " + a + " to Op " + b, 0, 1, i == 1 && j == 0 ? 1.f : 0.f, U_PCT, "Cable from operator " + a + " into operator " + b + ". Loops are allowed.");
         }
         c (P_VMODE, "vmode", "Voice Mode", "Poly|Mono|Legato", 0, "Poly plays chords. Mono restarts the envelopes on each note, Legato does not when notes overlap.");
-        c (P_POLY, "poly", "Polyphony", "8|16|32|64", 2, "Most voices at once. Unison uses several per note."); 
-        f (P_UNI, "uni", "Unison", 1, 8, 1, U_INT, "Stacked copies of each note.");
+        c (P_POLY, "poly", "Polyphony", "8|16|32|64|128|256|512", 4, "The most voices at once. Voices only cost something while they sound; unison uses several per note. If the computer cannot keep up, the oldest fading notes go first."); 
+        f (P_UNI, "uni", "Unison", 1, 32, 1, U_INT, "Stacked copies of each note.");
         f (P_UDET, "udet", "Unison Detune", 0, 1, .25f, U_PCT, "How far apart the copies are tuned.");
         f (P_USPR, "uspr", "Unison Spread", 0, 1, .7f, U_PCT, "How wide the copies sit in stereo.");
         f (P_GLIDE, "glide", "Glide", 0, 1, 0, U_TIME, "Slide time between notes. Zero is off.");
         c (P_GLEG, "gleg", "Glide When", "Always|Overlap", 0, "Glide on every note, or only when notes overlap.");
-        f (P_DRIFT, "drift", "Drift", 0, 1, .15f, U_PCT, "Tiny slow pitch wander per voice, so chords breathe.");
+        f (P_DRIFT, "drift", "Drift", 0, 1, .15f, U_PCT, "Makes every note a little different, like old analog gear: tuning, envelope times, operator levels, wave shape, cutoff and loudness all wander a bit.");
         f (P_BEND, "bend", "Bend Range", 0, 24, 2, U_INT, "Pitch bend range in semitones.");
         f (P_OCT, "oct", "Octave", -3, 3, 0, U_INT, "Shifts the whole sound by octaves.");
         c (P_PHASE, "phase", "Phase", "Restart|Random|Free", 0, "Restart makes every note start the same, best for punch. Random and Free sound more alive.");
@@ -326,18 +326,20 @@ struct Patch   // kept on the heap: the factory list makes a hundred of these an
     std::vector<float> mem; float* p; Patch() : mem ((size_t) NP), p (mem.data()) { init(); } Patch (const Patch& o) : mem (o.mem), p (mem.data()) {} Patch& operator= (const Patch& o) { mem = o.mem; p = mem.data(); return *this; }
     void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
 inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE || i == P_MPE || i == P_PLAY || i == P_MEL || i == P_SCENE; }   // belongs to the plugin, not to a sound
-inline std::string toText (const float* p) { std::string s; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && (i == P_SHW || std::fabs (p[i] - t[(size_t) i].def) > 1e-5f)) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
+inline std::string toText (const float* p) { std::string s = "v=2 "; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && (i == P_SHW || std::fabs (p[i] - t[(size_t) i].def) > 1e-5f)) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
 // Before v0.6.1 one mix fed a blend of reverb and Lexicat, and shimmer had no wet knob. The sound stays the same.
 inline void oldReverb (float* p, bool newShim, bool hasV1)
 {
     if (! newShim) { float& a = p[fx (xRevShim)]; float& b = p[fx (xRevShim2)]; if (! hasV1) a = 0; const float m = std::max (a, b); p[P_SHW] = m; if (m > 0) { a /= m; b /= m; } else a = 1; }
     float& bl = p[fx (xLexMix)]; if (bl > 0) { float& mx = p[fx (xRevMix)]; p[P_LXW] = clampP (P_LXW, p[P_LXW] + mx * bl); mx *= 1 - bl; bl = 0; }
 }
+// Before v0.6.2 unison voices were turned down more. The trim takes the difference, so older sounds keep their level.
+inline void oldUnison (float* p) { const float u = std::min (8.f, p[P_UNI]); if (u > 1) p[P_TRIM] = clampP (P_TRIM, p[P_TRIM] - 5 * std::log10 (u)); }
 inline void fromText (const std::string& s, float* p)   // unknown names and bad numbers are ignored
 {
     const auto& t = table(); for (int i = 0; i < NP; ++i) if (! isGlobal (i)) p[i] = t[(size_t) i].def;
-    size_t a = 0; bool ns = false, v1 = false; while (a < s.size()) { size_t e = s.find_first_of (" \n\r\t", a); if (e == std::string::npos) e = s.size(); const size_t q = s.find ('=', a); if (q != std::string::npos && q < e) { const int i = find (s.substr (a, q - a)); ns |= i == P_SHW; v1 |= i == fx (xRevShim); if (i >= 0 && ! isGlobal (i)) p[i] = clampP (i, (float) std::atof (s.substr (q + 1, e - q - 1).c_str())); } a = e + 1; }
-    oldReverb (p, ns, v1);
+    size_t a = 0; bool ns = false, v1 = false, v2 = false; while (a < s.size()) { size_t e = s.find_first_of (" \n\r\t", a); if (e == std::string::npos) e = s.size(); const size_t q = s.find ('=', a); if (q != std::string::npos && q < e) { const int i = find (s.substr (a, q - a)); v2 |= i < 0 && s.compare (a, q - a, "v") == 0; ns |= i == P_SHW; v1 |= i == fx (xRevShim); if (i >= 0 && ! isGlobal (i)) p[i] = clampP (i, (float) std::atof (s.substr (q + 1, e - q - 1).c_str())); } a = e + 1; }
+    oldReverb (p, ns, v1); if (! v2) oldUnison (p);
 }
 
 // ---------- 40 routing templates of our own: "a>b" cables, "=ab" operators that are heard, "*a" feedback ----------

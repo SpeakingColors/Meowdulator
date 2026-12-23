@@ -20,7 +20,7 @@ A free, open source six operator synthesizer by Studio 87, for Linux, Windows an
 - Master Out with a clean safety limiter that leaves the sound untouched until a peak would go over
 - Tuning: equal, six historic and just ones, your own, or a twelve note .scl file
 - Right click any knob to modulate it, press Play for one of 14 melodies while you tweak (right click Play to choose)
-- 243 sounds, dice with choices, undo, import and export
+- 244 sounds, dice with choices, undo, import and export
 
 [Play it in the browser](https://speakingcolors.github.io/Meowdulator/play.html), read the [manual](docs/Meowdulator-manual.pdf).
 

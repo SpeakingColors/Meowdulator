@@ -1,7 +1,15 @@
-Meowdulator 0.6.1, test build: a six operator synthesizer (VST3 and standalone).
+Meowdulator 0.6.2, test build: a six operator synthesizer (VST3 and standalone).
 
 Download the one zip below. It has a folder for Windows, macOS and Linux, plus INSTALL.txt and the manual. Install it over the old version; your sounds and projects stay.
 Windows and macOS may warn about an unknown publisher because the installers are not signed; INSTALL.txt shows what to click.
+
+New in 0.6.2
+- Up to 512 voices (128 is the new standard) and up to 32 unison voices. If the computer cannot keep up while you play, the oldest fading notes go first; an export in the DAW always plays them all
+- More unison no longer makes a sound quieter. Older sounds keep their level
+- Drift now moves more than the tuning: envelope times, operator levels, cutoff, loudness, and wave shape when turned up. Every note is a little different
+- Pitch bend and mod wheels look and read like real wheels: notch, ticks and value. They follow your keyboard's wheels
+- Cleaner lows: detuned FM pairs and lopsided drive made a slow wander under 20 Hz (Purr Piano among them); it is gone
+- New sound: Nineties Digital Lead, a big detuned trance supersaw (244 in all)
 
 New in 0.6.1
 - Reverb, Shimmer and Lexicat each have their own Wet knob: zero is off, play one or all of them. The three buttons are gone. Older sounds and projects are converted and sound the same

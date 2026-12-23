@@ -552,7 +552,7 @@ public:
     {
         using namespace fxd;
         sr = sampleRate; sk = Params();
-        for (auto& o : os) o = OS2(); for (auto& d : drDry) std::fill (std::begin (d), std::end (d), 0.0); drP = 0; drW = -1; drDc[0] = drDc[1] = 0; mkKey.clear(); mk = 1;
+        for (auto& o : os) o = OS2(); for (auto& d : drDry) std::fill (std::begin (d), std::end (d), 0.0); drP = 0; drW = -1; drDc[0] = drDc[1] = 0; drLow = Low(); mkKey.clear(); mk = 1;
         std::fill (std::begin (eqZ), std::end (eqZ), 0.0); std::fill (std::begin (eqD), std::end (eqD), 0.0); std::fill (std::begin (eqS), std::end (eqS), 0.0);
         std::fill (std::begin (eqXp), std::end (eqXp), 0.0); std::fill (std::begin (eqDc), std::end (eqDc), 0.0); std::fill (std::begin (eqPi), std::end (eqPi), 0.0); std::fill (std::begin (eqPo), std::end (eqPo), 0.0); std::fill (std::begin (eqMg), std::end (eqMg), 1.0);
         std::fill (std::begin (eqEnv), std::end (eqEnv), 0.0); std::fill (std::begin (eqKd), std::end (eqKd), 0.0); std::fill (std::begin (eqDyn), std::end (eqDyn), 0.0);
@@ -639,7 +639,7 @@ public:
                 if (drW > 0)
                 {
                     auto sh = [&] (int ch, double v) { double u0, u1; os[ch].up (v, u0, u1); const double a = purrShaper (u0 * 1.5, drive, trans, fuzz) * mkv / 1.5, b = purrShaper (u1 * 1.5, drive, trans, fuzz) * mkv / 1.5; return os[ch].down (a, b); };
-                    double wl = sh (0, l), wr = sh (1, r); drDc[0] += 0.0005 * (wl - drDc[0]); drDc[1] += 0.0005 * (wr - drDc[1]); wl -= drDc[0]; wr -= drDc[1];
+                    double wl = sh (0, l), wr = sh (1, r); drDc[0] += 0.0005 * (wl - drDc[0]); drDc[1] += 0.0005 * (wr - drDc[1]); wl -= drDc[0]; wr -= drDc[1]; drLow.run (wl, wr, sr);
                     const double wm = drvMix * drW; l = dL * (1 - wm) + wl * wm; r = dR * (1 - wm) + wr * wm;
                 }
                 else { double u0, u1; os[0].up (l, u0, u1); os[0].down (u0, u1); os[1].up (r, u0, u1); os[1].down (u0, u1); l = dL; r = dR; }
@@ -773,7 +773,8 @@ public:
 
 private:
     double sr = 44100; Params sk; bool first = true;
-    fxd::OS2 os[2]; double drDry[2][32] {}; int drP = 0; double drW = -1, drDc[2] {}; std::string mkKey; double mk = 1;
+    fxd::OS2 os[2]; struct Low { double a[2] {}, b[2] {}, g = 0, s = 0; void run (double& l, double& r, double sr_) { if (s != sr_) { s = sr_; g = std::tan (3.14159265358979 * 14 / sr_); } double* q[2] = { &l, &r }; for (int c = 0; c < 2; ++c) { const double h = (*q[c] - (1.41421356 + g) * a[c] - b[c]) / (1 + g * (g + 1.41421356)), m = g * h + a[c], lo = g * m + b[c]; a[c] = g * h + m; b[c] = g * m + lo; *q[c] = h; } } } drLow;   // lopsided drive turns beating notes into a slow push, 14 Hz low cut
+    double drDry[2][32] {}; int drP = 0; double drW = -1, drDc[2] {}; std::string mkKey; double mk = 1;
     double eqZ[EQ_N * 8] {}, eqD[EQ_N * 4] {}, eqS[EQ_N * 4] {}, eqXp[EQ_N * 2] {}, eqDc[EQ_N * 2] {}, eqPi[EQ_N * 2] {}, eqPo[EQ_N * 2] {}, eqMg[EQ_N * 2] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, eqEnv[EQ_N] {}, eqKd[EQ_N] {};
     double opEnv = 0, opGf = 0, opGs = 0, opGrS = 0;
     int choN = 1; std::vector<float> choL, choR; int choW = 0; double choPh = 0;

@@ -47,7 +47,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& m)
         else if (q.isAllNotesOff() || q.isAllSoundOff()) ev.push_back ({ t, 6, 0, 0 });
     }
     if (b.getNumChannels() < 2) { b.clear(); return; }
-    engine.render (b.getWritePointer (0), b.getWritePointer (1), n, ev.data(), (int) ev.size()); for (int c = 2; c < b.getNumChannels(); ++c) b.clear (c, 0, n);
+    engine.guard = ! isNonRealtime(); engine.render (b.getWritePointer (0), b.getWritePointer (1), n, ev.data(), (int) ev.size()); for (int c = 2; c < b.getNumChannels(); ++c) b.clear (c, 0, n);
     if (snapWanted.load()) { const juce::SpinLock::ScopedTryLockType l (snapLock); if (l.isLocked()) { snapWanted = false; snap = engine.live; engine.live.pkL = engine.live.pkR = 0; } }
 }
 void Processor::setProject (const std::string& t)   // scenes and own melodies, from the window or a saved project
@@ -60,13 +60,13 @@ void Processor::nameScene() { const int s = sceneHit.exchange (0); if (s < 1 || 
 void Processor::getStateInformation (juce::MemoryBlock& d)
 {
     nameScene();
-    juce::XmlElement x ("MEOWDULATOR"); x.setAttribute ("version", 1); x.setAttribute ("sound", soundName); x.setAttribute ("soundId", soundId); x.setAttribute ("edited", edited); x.setAttribute ("width", editorW); const auto& t = table();
+    juce::XmlElement x ("MEOWDULATOR"); x.setAttribute ("version", 2); x.setAttribute ("sound", soundName); x.setAttribute ("soundId", soundId); x.setAttribute ("edited", edited); x.setAttribute ("width", editorW); const auto& t = table();
     x.setAttribute ("project", juce::String (proj)); for (int i = 0; i < NP; ++i) x.setAttribute (juce::String (t[(size_t) i].id), (double) get (i)); copyXmlToBinary (x, d);   // every value by name, so later versions can still read it
 }
 void Processor::setStateInformation (const void* d, int n)
 {
     auto x = getXmlFromBinary (d, n); if (x == nullptr || ! x->hasTagName ("MEOWDULATOR")) return; const auto& t = table();
-    std::vector<float> in ((size_t) NP); for (int i = 0; i < NP; ++i) in[(size_t) i] = i == P_PLAY ? 0.f : clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); oldReverb (in.data(), x->hasAttribute ("shwet"), x->hasAttribute ("xrshim"));
+    std::vector<float> in ((size_t) NP); for (int i = 0; i < NP; ++i) in[(size_t) i] = i == P_PLAY ? 0.f : clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); oldReverb (in.data(), x->hasAttribute ("shwet"), x->hasAttribute ("xrshim")); if (x->getIntAttribute ("version") < 2) oldUnison (in.data());
     for (int i = 0; i < NP; ++i) { const float v = in[(size_t) i]; ovOn[i] = false; if (par[i] != nullptr) par[i]->setValueNotifyingHost (par[i]->convertTo0to1 (v)); }
     sceneSync = true; sceneHit = 0; setProject (x->getStringAttribute ("project").toStdString());
     soundName = x->getStringAttribute ("sound", "Purr Piano").substring (0, 40); soundId = x->getIntAttribute ("soundId", -1); edited = x->getBoolAttribute ("edited"); editorW = x->getIntAttribute ("width");

@@ -1,7 +1,13 @@
-Meowdulator 0.5.0, test build: a six operator synthesizer (VST3 and standalone).
+Meowdulator 0.5.1, test build: a six operator synthesizer (VST3 and standalone).
 
 Download the one zip below. It has a folder for Windows, macOS and Linux, plus INSTALL.txt and the manual. Install it over the old version; your sounds and projects stay.
 Windows and macOS may warn about an unknown publisher because the installers are not signed; INSTALL.txt shows what to click.
+
+New in 0.5.1
+- Reese Alley is rebuilt: thicker, driven, with the growl pushed forward
+- Bouncy Donk is snappier and louder, Purr Piano rings longer, Tiny Square Pluck is a little fuller
+- Two sounds have better names: Alley Cat Accordion (was Voice Box Lead) and Eighties Digital Lead (was Cream Digital Lead)
+- About page: buttons for Studio 87 Gear Updater and GitHub
 
 New in 0.5
 - Scenes: store sixteen sounds in your project and switch between them by automation, without a click and with held notes going on

@@ -529,7 +529,7 @@ public:
     {
         using namespace fxd;
         sr = sampleRate; sk = Params();
-        for (auto& o : os) o = OS2(); for (auto& d : drDry) std::fill (std::begin (d), std::end (d), 0.0); drP = 0; drDc[0] = drDc[1] = 0; mkKey.clear(); mk = 1;
+        for (auto& o : os) o = OS2(); for (auto& d : drDry) std::fill (std::begin (d), std::end (d), 0.0); drP = 0; drW = -1; drDc[0] = drDc[1] = 0; mkKey.clear(); mk = 1;
         std::fill (std::begin (eqZ), std::end (eqZ), 0.0); std::fill (std::begin (eqD), std::end (eqD), 0.0); std::fill (std::begin (eqS), std::end (eqS), 0.0);
         std::fill (std::begin (eqXp), std::end (eqXp), 0.0); std::fill (std::begin (eqDc), std::end (eqDc), 0.0); std::fill (std::begin (eqPi), std::end (eqPi), 0.0); std::fill (std::begin (eqPo), std::end (eqPo), 0.0); std::fill (std::begin (eqMg), std::end (eqMg), 1.0);
         std::fill (std::begin (eqEnv), std::end (eqEnv), 0.0); std::fill (std::begin (eqKd), std::end (eqKd), 0.0); std::fill (std::begin (eqDyn), std::end (eqDyn), 0.0);
@@ -558,7 +558,7 @@ public:
 #undef X
         const double drive = sk.drive, trans = sk.trans, fuzz = sk.fuzz, drvMix = sk.drvMix, choMix = sk.choMix, dlyMix = sk.dlyMix, revMix = sk.revMix, ott = sk.ottAmt, dmMix = sk.dmMix;
         // --- coefficients per block ---
-        const bool drOn = drive + trans + fuzz > 0.001;
+        const bool drOn = drive + trans + fuzz > 0.001; if (drW < 0) drW = drOn ? 1 : 0;
         double mkv = 1;
         if (drOn)
         {
@@ -612,13 +612,14 @@ public:
             // --- drive trio, 2x oversampled, dry path delayed by the oversampler latency ---
             {
                 const int p = drP; const double dL = drDry[0][(p - OS_LAT) & 31], dR = drDry[1][(p - OS_LAT) & 31]; drDry[0][p & 31] = l; drDry[1][p & 31] = r; drP = p + 1;
-                if (drOn)
+                drW += (drOn ? 1 : -1) / (.005 * sr); drW = drW < 0 ? 0 : drW > 1 ? 1 : drW;   // comes in and leaves over 5 ms
+                if (drW > 0)
                 {
                     auto sh = [&] (int ch, double v) { double u0, u1; os[ch].up (v, u0, u1); const double a = purrShaper (u0 * 1.5, drive, trans, fuzz) * mkv / 1.5, b = purrShaper (u1 * 1.5, drive, trans, fuzz) * mkv / 1.5; return os[ch].down (a, b); };
                     double wl = sh (0, l), wr = sh (1, r); drDc[0] += 0.0005 * (wl - drDc[0]); drDc[1] += 0.0005 * (wr - drDc[1]); wl -= drDc[0]; wr -= drDc[1];
-                    l = dL * (1 - drvMix) + wl * drvMix; r = dR * (1 - drvMix) + wr * drvMix;
+                    const double wm = drvMix * drW; l = dL * (1 - wm) + wl * wm; r = dR * (1 - wm) + wr * wm;
                 }
-                else { double u0, u1; os[0].up (0, u0, u1); os[1].up (0, u0, u1); l = dL; r = dR; }
+                else { double u0, u1; os[0].up (l, u0, u1); os[0].down (u0, u1); os[1].up (r, u0, u1); os[1].down (u0, u1); l = dL; r = dR; }
             }
             // --- eq ---
             eqTapIn[i & 15] = (float) (0.5 * (l + r)); eqG += (eqGate - eqG) * eqGk2; const double dryL = l, dryR = r;
@@ -749,7 +750,7 @@ public:
 
 private:
     double sr = 44100; Params sk; bool first = true;
-    fxd::OS2 os[2]; double drDry[2][32] {}; int drP = 0; double drDc[2] {}; std::string mkKey; double mk = 1;
+    fxd::OS2 os[2]; double drDry[2][32] {}; int drP = 0; double drW = -1, drDc[2] {}; std::string mkKey; double mk = 1;
     double eqZ[EQ_N * 8] {}, eqD[EQ_N * 4] {}, eqS[EQ_N * 4] {}, eqXp[EQ_N * 2] {}, eqDc[EQ_N * 2] {}, eqPi[EQ_N * 2] {}, eqPo[EQ_N * 2] {}, eqMg[EQ_N * 2] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, eqEnv[EQ_N] {}, eqKd[EQ_N] {};
     double opEnv = 0, opGf = 0, opGs = 0, opGrS = 0;
     int choN = 1; std::vector<float> choL, choR; int choW = 0; double choPh = 0;

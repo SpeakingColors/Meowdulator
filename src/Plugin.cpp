@@ -23,9 +23,16 @@ void Processor::prepareToPlay (double sr, int) { for (int i = 0; i < NP; ++i) en
 void Processor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& m)
 {
     juce::ScopedNoDenormals nd; const int n = b.getNumSamples(); keys.processNextMidiBuffer (m, 0, n, true);
-    for (int i = 0; i < NP; ++i) { const float v = val[i]->load (std::memory_order_relaxed); engine.p[i] = std::isfinite (v) ? v : table()[(size_t) i].def; }
+    const int scene = juce::roundToInt (val[P_SCENE]->load()); bool jump = false; if (sceneSync.exchange (false)) lastScene = scene;
+    if (scene != lastScene || melNew) { const juce::SpinLock::ScopedTryLockType l (projLock); if (l.isLocked())
+    {
+        if (melNew) { melNew = false; for (int k = 0; k < MELS; ++k) engine.setMel (k, melBuf[k], melCnt[k]); }
+        if (scene != lastScene) { lastScene = scene; if (scene > 0 && scene <= SCENES && scOk[scene - 1]) { for (int i = 0; i < NP; ++i) if (! isGlobal (i)) { ov[i] = scVal[scene - 1][i]; ovAt[i] = val[i]->load(); ovOn[i] = true; } jump = true; sceneHit = scene; } }
+    } }
+    for (int i = 0; i < NP; ++i) { const float r = val[i]->load (std::memory_order_relaxed); float v = r; if (ovOn[i].load (std::memory_order_relaxed)) { if (r == ovAt[i].load (std::memory_order_relaxed)) v = ov[i].load (std::memory_order_relaxed); else ovOn[i] = false; } engine.p[i] = std::isfinite (v) ? v : table()[(size_t) i].def; }
+    if (jump) engine.jump();
     if (auto* ph = getPlayHead()) if (auto ps = ph->getPosition()) { if (auto t = ps->getBpm()) engine.setTempo (*t); if (auto q = ps->getPpqPosition()) engine.setHost (ps->getIsPlaying(), *q); else engine.setHost (false, 0); }
-    if (uiPanic.exchange (false)) engine.panic(); { const int k = uiDemo.exchange (-1); if (k >= 0) engine.demo (k); } { const float w = uiWheel.exchange (-1); if (w >= 0) engine.wheel (w); if (uiBendNew.exchange (false)) engine.bend (uiBend); }
+    if (uiPanic.exchange (false)) engine.panic(); { const float w = uiWheel.exchange (-1); if (w >= 0) engine.wheel (w); if (uiBendNew.exchange (false)) engine.bend (uiBend); }
     ev.clear();
     for (const auto x : m)
     {
@@ -35,6 +42,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& m)
         else if (q.isControllerOfType (1)) ev.push_back ({ t, 3, 0, q.getControllerValue() / 127.f });
         else if (q.isChannelPressure()) ev.push_back ({ t, 4, 0, q.getChannelPressureValue() / 127.f, ch }); else if (q.isAftertouch()) ev.push_back ({ t, 4, 0, q.getAfterTouchValue() / 127.f });
         else if (q.isPitchWheel()) ev.push_back ({ t, 5, 0, juce::jlimit (-1.f, 1.f, (q.getPitchWheelValue() - 8192) / 8191.f), ch });
+        else if (q.isController() && (q.getControllerNumber() == 6 || q.getControllerNumber() == 100 || q.getControllerNumber() == 101)) ev.push_back ({ t, 8, q.getControllerNumber(), (float) q.getControllerValue(), ch });
         else if (q.isControllerOfType (74)) ev.push_back ({ t, 7, 0, q.getControllerValue() / 127.f, ch });
         else if (q.isAllNotesOff() || q.isAllSoundOff()) ev.push_back ({ t, 6, 0, 0 });
     }
@@ -42,15 +50,24 @@ void Processor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& m)
     engine.render (b.getWritePointer (0), b.getWritePointer (1), n, ev.data(), (int) ev.size()); for (int c = 2; c < b.getNumChannels(); ++c) b.clear (c, 0, n);
     if (snapWanted.load()) { const juce::SpinLock::ScopedTryLockType l (snapLock); if (l.isLocked()) { snapWanted = false; snap = engine.live; engine.live.pkL = engine.live.pkR = 0; } }
 }
+void Processor::setProject (const std::string& t)   // scenes and own melodies, from the window or a saved project
+{
+    Project n; n.read (t); proj = n.text(); auto v = std::make_unique<float[]> ((size_t) (SCENES * NP)); for (int i = 0; i < NP; ++i) for (int k = 0; k < SCENES; ++k) v[(size_t) (k * NP + i)] = table()[(size_t) i].def; for (int k = 0; k < SCENES; ++k) if (! n.sc[k].text.empty()) fromText (n.sc[k].text, v.get() + k * NP);
+    { const juce::SpinLock::ScopedLockType l (projLock); for (int k = 0; k < SCENES; ++k) { scOk[k] = ! n.sc[k].text.empty(); std::copy (v.get() + k * NP, v.get() + (k + 1) * NP, scVal[k]); } for (int k = 0; k < MELS; ++k) { melCnt[k] = (int) n.mel[k].size(); std::copy (n.mel[k].begin(), n.mel[k].end(), melBuf[k]); } melNew = true; }
+    pj = n;
+}
+void Processor::nameScene() { const int s = sceneHit.exchange (0); if (s < 1 || s > SCENES) return; soundName = juce::String (pj.sc[s - 1].name); soundId = -1; edited = false; const auto& l = presets(); for (size_t i = 0; i < l.size(); ++i) if (l[i].name == pj.sc[s - 1].name) soundId = (int) i; }
 void Processor::getStateInformation (juce::MemoryBlock& d)
 {
+    nameScene();
     juce::XmlElement x ("MEOWDULATOR"); x.setAttribute ("version", 1); x.setAttribute ("sound", soundName); x.setAttribute ("soundId", soundId); x.setAttribute ("edited", edited); x.setAttribute ("width", editorW); const auto& t = table();
-    for (int i = 0; i < NP; ++i) x.setAttribute (juce::String (t[(size_t) i].id), (double) get (i)); copyXmlToBinary (x, d);   // every value by name, so later versions can still read it
+    x.setAttribute ("project", juce::String (proj)); for (int i = 0; i < NP; ++i) x.setAttribute (juce::String (t[(size_t) i].id), (double) get (i)); copyXmlToBinary (x, d);   // every value by name, so later versions can still read it
 }
 void Processor::setStateInformation (const void* d, int n)
 {
     auto x = getXmlFromBinary (d, n); if (x == nullptr || ! x->hasTagName ("MEOWDULATOR")) return; const auto& t = table();
-    for (int i = 0; i < NP; ++i) { const float v = clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); if (par[i] != nullptr) par[i]->setValueNotifyingHost (par[i]->convertTo0to1 (v)); }
+    for (int i = 0; i < NP; ++i) { const float v = i == P_PLAY ? 0.f : clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); ovOn[i] = false; if (par[i] != nullptr) par[i]->setValueNotifyingHost (par[i]->convertTo0to1 (v)); }
+    sceneSync = true; sceneHit = 0; setProject (x->getStringAttribute ("project").toStdString());
     soundName = x->getStringAttribute ("sound", "Purr Piano").substring (0, 40); soundId = x->getIntAttribute ("soundId", -1); edited = x->getBoolAttribute ("edited"); editorW = x->getIntAttribute ("width");
 }
 
@@ -81,7 +98,7 @@ public:
         ui.loadSettings(); pull(); ui.curName = pr.soundName.toStdString(); ui.cur = pr.soundId; ui.edited = pr.edited; setOpaque (true); setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (true);
         border = std::make_unique<juce::ResizableBorderComponent> (this, getConstrainer()); setResizable (true, false); getConstrainer()->setFixedAspectRatio (Ui::W / Ui::H); setResizeLimits (700, 430, 2800, 1720); addAndMakeVisible (*border); border->setBorderThickness (juce::BorderSize<int> (5)); const int w = pr.editorW >= 700 && pr.editorW <= 2800 ? pr.editorW : defW(); setSize (w, juce::roundToInt (w * Ui::H / Ui::W)); ready = true; startTimerHz (30);
     }
-    ~Editor() override { stopTimer(); pr.uiDemo = 0; for (int k = 0; k < 128; ++k) if (comp[k]) pr.keys.noteOff (1, k, 0); }
+    ~Editor() override { stopTimer(); for (int k = 0; k < 128; ++k) if (comp[k]) pr.keys.noteOff (1, k, 0); }
     void paint (juce::Graphics& g) override { const float s = (float) getWidth() / Ui::W; g.addTransform (juce::AffineTransform::scale (s)); g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality); JGfx x (g, med, semi, wl, wr); ui.zoomPct = juce::roundToInt (s * 100); ui.draw (x); }
     void resized() override { border->setBounds (getLocalBounds()); if (ready) pr.editorW = getWidth(); }
     void mouseMove (const juce::MouseEvent& e) override { ev (0, e); } void mouseDown (const juce::MouseEvent& e) override { grabKeyboardFocus(); ev (1, e); } void mouseDrag (const juce::MouseEvent& e) override { ev (3, e); } void mouseUp (const juce::MouseEvent& e) override { ev (2, e); } void mouseExit (const juce::MouseEvent&) override { ui.leave(); }
@@ -101,7 +118,7 @@ private:
     void timerCallback() override
     {
         if (! isShowing()) return; if (auto* pe = getPeer()) if (pe->isMinimised()) return;   // no drawing when nobody can see it
-        ui.webSr = (float) pr.rate.load(); bool d = pull(); if (ui.curName != pr.soundName.toStdString()) { ui.curName = pr.soundName.toStdString(); ui.cur = pr.soundId; ui.edited = pr.edited; d = true; }
+        ui.webSr = (float) pr.rate.load(); pr.nameScene(); bool d = pull(); if (ui.curName != pr.soundName.toStdString()) { ui.curName = pr.soundName.toStdString(); ui.cur = pr.soundId; ui.edited = pr.edited; d = true; }
         { const juce::SpinLock::ScopedLockType l (pr.snapLock); ui.live = pr.snap; pr.snapWanted = true; } for (int n = 0; n < 128; ++n) { const bool o = pr.keys.isNoteOnForChannels (0xffff, n); if (o != lit[n]) { lit[n] = o; ui.extNote (n, o); d = true; } }
         const bool quiet = ui.live.voices == 0 && ui.live.pkL < 1e-6f; if (ui.tick (1 / 30.f) || d) { repaint(); idle = 0; return; } idle = quiet ? idle + 1 : 0; if (idle > 45) return;   // still for a while: stop animating
         const float s = (float) getWidth() / Ui::W; for (auto& r : ui.dyn) repaint (juce::Rectangle<float> (r.x * s, r.y * s, r.w * s, r.h * s).getSmallestIntegerContainer().expanded (1));
@@ -109,8 +126,9 @@ private:
     bool lit[128] {}; int idle = 0;
     // ----- Host -----
     void begin (int i) override { if (! held[i]) { held[i] = true; pr.par[i]->beginChangeGesture(); } } void end (int i) override { if (held[i]) { held[i] = false; pr.par[i]->endChangeGesture(); } }
-    void set (int i, float v) override { pr.par[i]->setValueNotifyingHost (pr.par[i]->convertTo0to1 (v)); }
-    void note (int n, float v) override { comp[n] = v > 0; if (v > 0) pr.keys.noteOn (1, n, v); else pr.keys.noteOff (1, n, 0); } void wheel (float v) override { pr.uiWheel = v; } void bend (float v) override { pr.uiBend = v; pr.uiBendNew = true; } void demo (int k) override { pr.uiDemo = k; } void panic() override { pr.uiPanic = true; pr.keys.allNotesOff (0); }
+    void set (int i, float v) override { pr.take (i); pr.par[i]->setValueNotifyingHost (pr.par[i]->convertTo0to1 (v)); }
+    void note (int n, float v) override { comp[n] = v > 0; if (v > 0) pr.keys.noteOn (1, n, v); else pr.keys.noteOff (1, n, 0); } void wheel (float v) override { pr.uiWheel = v; } void bend (float v) override { pr.uiBend = v; pr.uiBendNew = true; } void panic() override { pr.uiPanic = true; pr.keys.allNotesOff (0); }
+    bool hasProject() const override { return true; } std::string loadProject() override { return pr.project(); } void saveProject (const std::string& s) override { pr.setProject (s); }
     static juce::File folder() { return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (
        #if JUCE_MAC
         "Application Support/"

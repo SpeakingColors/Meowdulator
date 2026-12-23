@@ -185,8 +185,8 @@ namespace meowd { struct Trim { const char* n; float db; }; inline float trimFor
   { "Rubber Wub", -4.3f },
   { "Tape Warper", -6.1f },
   { "Psy Roller", 1.9f },
-  { "Diode Acid", 10.2f },
-  { "Woody Acid", 9.1f },
+  { "Diode Acid", 8.0f },
+  { "Woody Acid", 4.7f },
   { "Trailer Horn", 3.2f },
   { "Future Bounce Chord", -2.6f },
   { "Full Snare", 6.2f },
@@ -218,4 +218,7 @@ namespace meowd { struct Trim { const char* n; float db; }; inline float trimFor
   { "Chord Prowler", 1.0f },
   { "Night Market", 1.8f },
   { "Start Here", -6.9f },
+  { "Silver Box Saw", 8.8f },
+  { "Silver Box Square", 9.0f },
+  { "Melted Silver Box", 12.6f },
 }; for (auto& x : t) if (! std::strcmp (x.n, s)) return x.db; return 0; } }

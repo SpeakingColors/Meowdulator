@@ -1,5 +1,6 @@
 // Meowdulator parameter table: one list drives the engine, the plugin parameters and the window.
 #pragma once
+#include "Riffs.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -30,7 +31,7 @@ enum FxP { xDrive, xTrans, xFuzz, xDrvMix, xChoRate, xChoDepth, xChoMix, xDlyTyp
            xEq, EQB = 8, EQK = 10, FXN = xEq + EQB * EQK };
 enum EqK { qOn, qTy, qF, qG, qQ, qDy, qTh, qDg, qSa, qAm };
 constexpr int MORE = 5, NOFF = -25;   // extra notes per step; -25 means no note
-constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, P_MPE = P_XON + 9, NP = P_MPE + 1;
+constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, P_MPE = P_XON + 9, P_PLAY = P_MPE + 1, P_MEL = P_PLAY + 1, P_SCENE = P_MEL + 1, P_ACC = P_SCENE + 1, P_SACC = P_ACC + 1, P_SSLD = P_SACC + STEPS, NP = P_SSLD + STEPS;
 enum OxP { oxTy, oxKN, oxKL, oxKH, oxRK, oxEG };   // later additions per operator, kept at the end so old ids stay put
 inline int ox (int i, int k) { return P_OX + i * OXN + k; }
 enum XOn { onDrive, onEq, onOpto, onMotA, onMotB, onDelay, onReverb, onUp, onPaw };
@@ -111,7 +112,7 @@ inline const std::vector<Info>& table()
             else f (route (i, j), "r" + a + b, "Op " + a + " to Op " + b, 0, 1, i == 1 && j == 0 ? 1.f : 0.f, U_PCT, "Cable from operator " + a + " into operator " + b + ". Loops are allowed.");
         }
         c (P_VMODE, "vmode", "Voice Mode", "Poly|Mono|Legato", 0, "Poly plays chords. Mono restarts the envelopes on each note, Legato does not when notes overlap.");
-        c (P_POLY, "poly", "Polyphony", "8|16|32|64", 2, "Most voices at once. Unison uses several per note."); v[P_POLY].autom = false;
+        c (P_POLY, "poly", "Polyphony", "8|16|32|64", 2, "Most voices at once. Unison uses several per note."); 
         f (P_UNI, "uni", "Unison", 1, 8, 1, U_INT, "Stacked copies of each note.");
         f (P_UDET, "udet", "Unison Detune", 0, 1, .25f, U_PCT, "How far apart the copies are tuned.");
         f (P_USPR, "uspr", "Unison Spread", 0, 1, .7f, U_PCT, "How wide the copies sit in stereo.");
@@ -126,7 +127,7 @@ inline const std::vector<Info>& table()
         f (P_GATK, "gatk", "Attack All", -1, 1, 0, U_BI, "Moves the attack of every operator at once.");
         f (P_GDEC, "gdec", "Decay All", -1, 1, 0, U_BI, "Moves the decay and release of every operator at once. The fastest way from pluck to pad.");
         f (P_VOL, "vol", "Volume", 0, 1, .7f, U_PCT, "Level of the sound going into the effects. For the final loudness use Master Out beside the meter.");
-        f (P_TRIM, "trim", "Sound Trim", -24, 24, 0, U_DB, "Level match of this sound."); v[P_TRIM].autom = false;
+        f (P_TRIM, "trim", "Sound Trim", -24, 24, 0, U_DB, "Level match of this sound."); 
         f (P_TUNE, "tune", "Master Tune", -100, 100, 0, U_CENT, "Tunes the whole synth in cents.");
         c (P_QUAL, "qual", "Quality", "Normal 2x|High 4x", 0, "Internal oversampling. High keeps extreme FM cleaner and uses about twice the CPU."); v[P_QUAL].autom = false;
         c (P_FON, "fon", "Filter On", OO, 0, "Switches the voice filter on or off.");
@@ -274,7 +275,12 @@ inline const std::vector<Info>& table()
         c (P_SROOT, "sroot", "Tuning Root", "C|C#|D|D#|E|F|F#|G|G#|A|A#|B", 0, "The key the tuning is built on.");
         for (int k = 0; k < 12; ++k) f (P_SCT + k, "sc" + std::to_string (k + 1), "Tuning Degree " + std::to_string (k + 1), -100, 100, 0, U_CENT, "Your own tuning: cents away from normal for this step above the root.");
         f (P_MOUT, "mout", "Master Out", -60, 12, 0, U_DB, "The very last volume, after all effects. It never changes the tone. Double click for 0 dB."); v[P_MOUT].def = 0;
-        c (P_MPE, "mpe", "MPE Bend Range", "Off|24|48|96", 0, "For keyboards where every finger bends its own note. Pick the bend range your controller uses, 48 is the usual one. Slide and Aftertouch on the MATRIX page then follow each finger.");
+        c (P_MPE, "mpe", "MPE", "Auto|Off|24|48|96", 0, "For keyboards where every finger bends its own note. Auto notices such a keyboard by itself and uses the usual range of 48. Pick a number if your controller uses another range. Slide and Aftertouch on the MATRIX page then follow each finger.");
+        c (P_PLAY, "play", "Play Melody", OO, 0, "Plays the chosen melody. It can be automated, and follows the song position while your DAW is playing.");
+        { std::string m; for (int k = 0; k < 24; ++k) m += (k < (int) riffs().size() ? std::string (riffs()[(size_t) k].name) : "Spare " + std::to_string (k + 1)) + "|"; for (int k = 1; k <= 8; ++k) m += "Mine " + std::to_string (k) + (k < 8 ? "|" : ""); c (P_MEL, "melody", "Melody", m.c_str(), 0, "Which melody the Play button uses."); }
+        { std::string m = "None"; for (int k = 1; k <= 16; ++k) m += "|Scene " + std::to_string (k); c (P_SCENE, "scene", "Scene", m.c_str(), 0, "Switches to one of the sixteen sounds you stored on the SOUNDS page. Automate this one to change sounds in the middle of a song."); }
+        f (P_ACC, "accent", "Accent", 0, 1, .7f, U_PCT, "How hard accented steps hit: louder, brighter, more resonance and a shorter filter envelope.");
+        for (int s = 0; s < STEPS; ++s) { c (P_SACC + s, "acc" + std::to_string (s + 1), "Step " + std::to_string (s + 1) + " Accent", OO, 0, "Accent: this step hits harder and squeals more."); c (P_SSLD + s, "sld" + std::to_string (s + 1), "Step " + std::to_string (s + 1) + " Slide", OO, 0, "Slide: this step ties into the next one and the pitch slides over, without a new attack."); }
         c (P_SAFE, "safe", "Safety Limiter", OO, 1, "A clean limiter after Master Out. It does nothing until a peak would pass 0 dB, then it dips just enough and lets go smoothly.");
         { const char* bn[9] = { "Drive", "EQ", "Opto", "Motion A", "Motion B", "Delay", "Reverb", "Upward", "MultiPaw" }; for (int k = 0; k < 9; ++k) c (P_XON + k, "xon" + std::to_string (k + 1), std::string (bn[k]) + " On", OO, 1, "Switches this effect on or off without losing its settings."); }
         return v;
@@ -316,7 +322,7 @@ struct Patch   // kept on the heap: the factory list makes a hundred of these an
 {
     std::vector<float> mem; float* p; Patch() : mem ((size_t) NP), p (mem.data()) { init(); } Patch (const Patch& o) : mem (o.mem), p (mem.data()) {} Patch& operator= (const Patch& o) { mem = o.mem; p = mem.data(); return *this; }
     void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
-inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE || i == P_MPE; }   // belongs to the plugin, not to a sound
+inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE || i == P_MPE || i == P_PLAY || i == P_MEL || i == P_SCENE; }   // belongs to the plugin, not to a sound
 inline std::string toText (const float* p) { std::string s; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && std::fabs (p[i] - t[(size_t) i].def) > 1e-5f) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
 inline void fromText (const std::string& s, float* p)   // unknown names and bad numbers are ignored
 {

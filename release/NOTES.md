@@ -1,7 +1,15 @@
-Meowdulator 0.4.1, test build: a six operator synthesizer (VST3 and standalone).
+Meowdulator 0.5.0, test build: a six operator synthesizer (VST3 and standalone).
 
 Download the one zip below. It has a folder for Windows, macOS and Linux, plus INSTALL.txt and the manual. Install it over the old version; your sounds and projects stay.
 Windows and macOS may warn about an unknown publisher because the installers are not signed; INSTALL.txt shows what to click.
+
+New in 0.5
+- Scenes: store sixteen sounds in your project and switch between them by automation, without a click and with held notes going on
+- Play and the choice of melody can be automated and follow the song position
+- Piano roll for the Play button, eight melodies of your own, and a button that writes acid lines
+- Accent and Slide on every step, an Accent knob, a random Acid pattern button, three Silver Box sounds (219 sounds in all)
+- MPE turns itself on when it sees such a keyboard (Auto)
+- Fixed: a tiny tick when Drive, Transistor or Fuzz was turned up from zero
 
 New in 0.4.1
 - 63 new sounds (216 in all), hard techno included. Eighteen were tuned by measuring recordings of real instruments and synths: donk, console bass, razor and finger bass, vibraphone, marimba, tubular bell, music box, stage pianos, leads

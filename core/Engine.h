@@ -2,7 +2,7 @@
 #pragma once
 #include "Params.h"
 #include "Fx.h"
-#include "Riffs.h"
+#include "Project.h"
 #include <array>
 #include <memory>
 namespace meowd
@@ -127,10 +127,10 @@ struct Voice
 {
     bool active = false, held = false, sus = false; float fade = 1, fadeT = 1; int note = 60; float vel = 1, rnd = 0, uPos = 0; uint32_t age = 0;
     float pitch = 60, driftV = 0, driftT = 0, amp = 0, pL = 1, pR = 1; Env oe[OPS], ge[3]; float lph[3] {}, lval[3] {}, lrnd[3] {}, lnew[3] {}, lage = 0; bool ldone[3] {};
-    OpState o[OPS]; float rs[36] {}; bool fresh = true; float z[2][6] {}, fg = 0, fk = 0, vg[3] {}; int ch = 0; float mb = 0, mp = 0, ms = 0; float lv[OPS] {}; float bendS = 0;
+    OpState o[OPS]; float rs[36] {}; bool fresh = true; float z[2][6] {}, fg = 0, fk = 0, vg[3] {}; int ch = 0; float acc = 0, accS = 0; bool sl = false; float mb = 0, mp = 0, ms = 0; float lv[OPS] {}; float bendS = 0;
 };
 
-struct Live { float scope[2048] {}, side[2048] {}, eqA[4096] {}, eqB[4096] {}, eqd[EQB] {}, mbLv[4] {}, mbLim[4] {}; int sw = 0, ew = 0; float lev[OPS] {}, eg[3] {}, lfo[3] {}, lanes[LANES] {}, pkL = 0, pkR = 0, cut = 0; int voices = 0, step = -1; float opGR = 0, limGR = 0, dmGR[4] {}, safeGR = 0; float hz = 130.8f; uint32_t noteCount = 0; };
+struct Live { float scope[2048] {}, side[2048] {}, eqA[4096] {}, eqB[4096] {}, eqd[EQB] {}, mbLv[4] {}, mbLim[4] {}; int sw = 0, ew = 0; float demoAt = -1; float lev[OPS] {}, eg[3] {}, lfo[3] {}, lanes[LANES] {}, pkL = 0, pkR = 0, cut = 0; int voices = 0, step = -1; float opGR = 0, limGR = 0, dmGR[4] {}, safeGR = 0; float hz = 130.8f; uint32_t noteCount = 0; };
 
 class Engine
 {
@@ -150,17 +150,23 @@ public:
         for (auto& x : hb) x = (float) (x / sum);
         std::memset (dz, 0, sizeof dz); dw[0] = dw[1] = 0; panic();
     }
-    void panic() { for (auto& v : vo) { v.active = false; for (int i = 0; i < OPS; ++i) v.o[i].a = 0; } keys.clear(); down.clear(); latched.clear(); pedal = false; offs = 0; demoN = 0; demoK = 0; pend = -1; monoNote = -1; for (int i = 0; i < 17; ++i) cb[i] = cp[i] = cs[i] = 0; }
+    void panic() { for (auto& v : vo) { v.active = false; for (int i = 0; i < OPS; ++i) v.o[i].a = 0; } keys.clear(); down.clear(); latched.clear(); pedal = false; offs = 0; demoN = 0; demoK = 0; pend = -1; monoNote = -1; dcl[0] = dcl[1] = lastS[0] = lastS[1] = 0; heal[0] = heal[1] = {}; slArm = -1; chSeen = 0; for (int i = 0; i < 17; ++i) cb[i] = cp[i] = cs[i] = 0; }
 
     // ----- playing -----
+    void jump()   // the knobs were just swapped for another whole sound: no click, held keys go on in the new one
+    {
+        K h[90]; int n = 0; for (auto& k : down) if (n < 60) h[n++] = k; if (! wasRun) for (auto& v : vo) if (v.active && (v.held || v.sus) && v.fadeT == 1 && n < 84) { bool has = false; for (int i = 0; i < n; ++i) has |= h[i].n == v.note && h[i].ch == v.ch; if (! has) h[n++] = { v.note, v.vel, v.ch }; }
+        for (int i = 0; i < NP; ++i) if (i < P_FX || i >= P_FX + FXN) sm[i] = p[i];   /* the effects glide over as if their knobs moved */ dcl[0] = lastS[0]; dcl[1] = lastS[1]; heal[0].hit = heal[1].hit = true; for (auto& v : vo) { v.active = false; for (int i = 0; i < OPS; ++i) v.o[i].a = 0; } monoStack.clear(); offs = 0; slArm = -1;
+        if (running()) { arpI = 0; lastStep = -1000000; pend = -1; if (! hostPlay) pos = 0; } else for (int i = 0; i < n; ++i) { chNow = h[i].ch; playNote (h[i].n, h[i].v); } chNow = 0;
+    }
     void setTempo (double b) { if (b > 10 && b < 500) bpm = b; }
     void setHost (bool playing, double ppq) { hostPlay = playing; if (playing) { if (std::fabs (ppq - pos) > .02) { pos = ppq; lastStep = -1000000; } } }
     void noteOn (int n, float v)
     {
         live.noteCount++; fxr.noteRst = true;
-        if (! running()) { playNote (n, v); return; }
+        if (! running()) { if (down.size() < 60) { for (size_t i = 0; i < down.size(); ++i) if (down[i].n == n && down[i].ch == chNow) { down.erase (down.begin() + (long) i); break; } down.push_back ({ n, v, chNow }); } playNote (n, v); return; }
         if (latchOn() && down.empty()) latched.clear();
-        const bool first = keyset().empty(); down.push_back ({ n, v }); if (latchOn()) { bool has = false; for (auto& k : latched) has |= k.n == n; if (! has && latched.size() < 32) latched.push_back ({ n, v }); }
+        const bool first = keyset().empty(); down.push_back ({ n, v, chNow }); if (latchOn()) { bool has = false; for (auto& k : latched) has |= k.n == n; if (! has && latched.size() < 32) latched.push_back ({ n, v }); }
         if (first) { arpI = 0; if (! hostPlay) { pos = 0; } lastStep = -1000000; }
     }
     void noteOff (int n) { for (size_t i = 0; i < down.size(); ++i) if (down[i].n == n) { down.erase (down.begin() + (long) i); break; } stopNote (n); }
@@ -169,13 +175,18 @@ public:
 
     // little riffs of our own to try a sound with; they never touch the sound itself
     void demo (int kind) { for (int i = 0; i < demoN; ++i) noteOff (demoOn[i].n); demoN = 0; demoK = kind; demoPos = 0; }
+    void setMel (int k, const Riff* r, int n) { if (k < 0 || k >= MELS) return; melN[k] = std::min (n, MELN); for (int i = 0; i < melN[k]; ++i) mel[k][i] = r[i]; }
     int demoKind() const { return demoK; }
 
     // events: timed inside the block, applied at 16 sample steps
-    struct Ev { int t; uint8_t type; int a; float v; int ch = 0; };   // 0 off, 1 on, 2 pedal, 3 wheel, 4 touch, 5 bend, 6 panic, 7 slide
+    struct Ev { int t; uint8_t type; int a; float v; int ch = 0; };   // 0 off, 1 on, 2 pedal, 3 wheel, 4 touch, 5 bend, 6 panic, 7 slide, 8 controller setup
     // with MPE on, channels 2 to 16 each carry one finger: its bend, pressure and slide stay with its own note
-    int chNow = 0; float cb[17] {}, cp[17] {}, cs[17] {}; float mpeRange() const { static const float r[4] = { 0, 24, 48, 96 }; return r[(int) clampf (p[P_MPE], 0, 3)]; }
-    void apply (const Ev& e) { const int c = p[P_MPE] > .5f && e.ch >= 2 && e.ch <= 16 ? e.ch : 0; if (c && e.type == 4) { cp[c] = e.v; return; } if (c && e.type == 5) { cb[c] = e.v; return; } if (e.type == 7) { cs[c] = e.v; return; } chNow = c; struct Back { int& x; ~Back() { x = 0; } } back { chNow }; switch (e.type) { case 0: noteOff (e.a); break; case 1: noteOn (e.a, e.v); break; case 2: sustain (e.v > .5f); break; case 3: wheel (e.v); break; case 4: touch (e.v); break; case 5: bend (e.v); break; default: panic(); } }
+    int chNow = 0; float cb[17] {}, cp[17] {}, cs[17] {}; bool mpeAuto = false; uint32_t chSeen = 0; float autoR = 48; int rpM[17] {}, rpL[17] {};   // Auto: two fingers on two channels of their own, or the controller says so
+    bool mpeOn() const { const int m = (int) p[P_MPE]; return m >= 2 || (m == 0 && mpeAuto); } float mpeRange() const { static const float r[5] = { 0, 0, 24, 48, 96 }; const int m = (int) clampf (p[P_MPE], 0, 4); return m ? r[m] : mpeAuto ? autoR : 0; }
+    void sawMpe() { if (! mpeAuto) { mpeAuto = true; if ((int) p[P_MPE] == 0) { bnd = 0; at = 0; } } }
+    void rpn (int ch, int cc, int x) { if (ch < 1 || ch > 16) return; if (cc == 101) rpM[ch] = x; else if (cc == 100) rpL[ch] = x; else if (cc == 6 && rpM[ch] == 0) { if (rpL[ch] == 6 && (ch == 1 || ch == 16)) { if (x > 0) sawMpe(); else mpeAuto = false; } else if (rpL[ch] == 0 && ch > 1 && ch < 16 && x > 0 && x <= 96) autoR = (float) x; } }
+    void apply (const Ev& e) { if (e.type == 8) { rpn (e.ch, e.a, (int) e.v); return; } const bool mem = e.ch >= 2 && e.ch <= 16; if (mem && e.type == 1) { chSeen |= 1u << e.ch; if (chSeen & (chSeen - 1)) sawMpe(); } if (mem && e.type == 4) cp[e.ch] = e.v; if (mem && e.type == 5) cb[e.ch] = e.v;
+        const int c = mem && mpeOn() ? e.ch : 0; if (c && (e.type == 4 || e.type == 5)) return; if (e.type == 7) { cs[c] = e.v; return; } chNow = c; struct Back { int& x; ~Back() { x = 0; } } back { chNow }; switch (e.type) { case 0: noteOff (e.a); break; case 1: noteOn (e.a, e.v); break; case 2: sustain (e.v > .5f); break; case 3: wheel (e.v); break; case 4: touch (e.v); break; case 5: bend (e.v); break; default: panic(); } }
 
     void render (float* L, float* R, int n, const Ev* ev = nullptr, int ne = 0)
     {
@@ -196,7 +207,7 @@ public:
         static std::unique_ptr<Engine> e; if (! e) { e = std::make_unique<Engine>(); e->prepare (128 * 130.0);   // two cycles in 256 samples
         }
         Engine& x = *e; std::copy (p, p + NP, x.p); std::copy (p, p + NP, x.sm);
-        x.p[P_DRIFT] = 0; x.p[P_UNI] = 1; x.p[P_L1P] = 0; x.p[P_OCT] = 0; x.p[P_TUNE] = 0; x.p[P_PENV] = 0; x.p[P_QUAL] = 0; x.p[P_PHASE] = 0; x.p[P_GLIDE] = 0; x.p[P_GATK] = 0; x.p[P_GDEC] = 0; x.p[P_FON] = 0; x.p[P_TRANS] = 0; for (int s = 0; s < SLOTS; ++s) x.p[mat (s, 0)] = 0;
+        x.p[P_PLAY] = 0; x.p[P_DRIFT] = 0; x.p[P_UNI] = 1; x.p[P_L1P] = 0; x.p[P_OCT] = 0; x.p[P_TUNE] = 0; x.p[P_PENV] = 0; x.p[P_QUAL] = 0; x.p[P_PHASE] = 0; x.p[P_GLIDE] = 0; x.p[P_GATK] = 0; x.p[P_GDEC] = 0; x.p[P_FON] = 0; x.p[P_TRANS] = 0; for (int s = 0; s < SLOTS; ++s) x.p[mat (s, 0)] = 0;
         for (int i = 0; i < OPS; ++i) { x.p[op (i, oDly)] = 0; x.p[op (i, oAtt)] = 0; x.p[op (i, oBrk)] = 1; x.p[op (i, oSus)] = 1; x.p[op (i, oVel)] = 0; x.p[op (i, oKey)] = 0; x.p[ox (i, oxKL)] = x.p[ox (i, oxKH)] = 0; x.p[op (i, oLoop)] = 0; x.p[op (i, oDet)] = 0; x.p[op (i, oDec)] = 0; x.p[op (i, oSlp)] = 0; }
         std::copy (x.p, x.p + NP, x.sm); Voice& v = x.vo[0]; float* cb[OPS]; for (int i = 0; i < OPS; ++i) cb[i] = v.o[i].comb; v = Voice(); for (int i = 0; i < OPS; ++i) { v.o[i].comb = cb[i]; std::fill (cb[i], cb[i] + x.combLen, 0.f); }
         const float note = 69 + 12 * std::log2 (130.f / 440); x.rng.s = 99; x.begin (v, 60, 1, 0); v.pitch = note; v.note = 60; x.prevNote = note;
@@ -210,7 +221,8 @@ private:
     static constexpr int HB = 63;
     float sr = 48000, sm[NP]; Voice vo[MAXV]; std::vector<float> comb; int combLen = 0; uint32_t ageC = 0; Rng rng;
     float busL[CB * 4], busR[CB * 4], pvL[CB * 4] {}, pvR[CB * 4] {}, hb[HB]; float dz[2][2][HB * 2] {}; int dw[2] {}; double outL[CB] {}, outR[CB] {}, warmL[CB] {}, warmR[CB] {}; int fpos = CB; double dcx[2] {}, dcy[2] {};
-    pawphet::Fx fxr; pawphet::Params fp; double bpm = 128, pos = 0; bool hostPlay = false; long lastStep = -1000000; int arpI = 0, rndStep = 0, pend = -1; double pendAt = 0;
+    pawphet::Fx fxr; pawphet::Params fp; struct Heal { double l[2] {}, d[2] {}; bool hit = false; void run (double* L, double* R, int n, float sr) { double* q[2] = { L, R }; const double k = std::exp (-1 / (.004 * sr)); for (int c = 0; c < 2; ++c) { if (hit) d[c] = l[c] - q[c][0]; if (d[c] != 0) { for (int i = 0; i < n; ++i) { q[c][i] += d[c]; d[c] *= k; } if (std::fabs (d[c]) < 1e-7) d[c] = 0; } l[c] = q[c][n - 1]; } hit = false; } } heal[2];   // joins the sound before and after a scene switch
+    bool wasRun = false; float lastS[2] {}, dcl[2] {}; int slArm = -1; float accNow = 0; double bpm = 128, pos = 0; bool hostPlay = false; long lastStep = -1000000; int arpI = 0, rndStep = 0, pend = -1; double pendAt = 0;
     std::vector<K> down, latched, keys; bool pedal = false; float mw = 0, at = 0, bnd = 0, bndS = 0, mwS = 0, atS = 0, prevNote = 60, previewNote = -1; int monoNote = -1; std::vector<K> monoStack;
     float glph[3] {}, glrnd[3] {}, glnew[3] {}, laneV[LANES] {}; struct Off { int n; double t; } offQ[128]; int offs = 0; float xm[4] {}, mbSeen[xLimPush - xMbX1] {}, mbA = -1, mbM = -1; bool mbInit = false; multipaw::MbcP mbq;
 
@@ -223,7 +235,7 @@ private:
     void release (Voice& v) { v.held = false; for (auto& e : v.oe) e.off(); for (auto& e : v.ge) e.off(); }
     void begin (Voice& v, int n, float vel, float u)
     {
-        const int ph = (int) p[P_PHASE]; const bool was = v.active; v.active = true; v.held = true; v.sus = false; v.note = n; v.vel = vel; v.uPos = u; v.rnd = rng.bi(); v.age = ++ageC; v.fade = v.fadeT = 1; v.lage = 0; v.ch = chNow; if (! was) { v.mb = cb[v.ch] * mpeRange(); v.mp = cp[v.ch]; v.ms = cs[v.ch]; }
+        const int ph = (int) p[P_PHASE]; const bool was = v.active; v.active = true; v.held = true; v.sus = false; v.note = n; v.vel = vel; v.uPos = u; v.rnd = rng.bi(); v.age = ++ageC; v.fade = v.fadeT = 1; v.lage = 0; v.acc = accNow; v.sl = false; v.ch = chNow; if (! was) { v.mb = cb[v.ch] * mpeRange(); v.mp = cp[v.ch]; v.ms = cs[v.ch]; }
         if (! was) { v.fresh = true; v.amp = 0; std::memset (v.z, 0, sizeof v.z); v.vg[0] = v.vg[1] = v.vg[2] = 0; for (auto& e : v.oe) e = Env(); for (auto& e : v.ge) e = Env();
             for (int i = 0; i < OPS; ++i) { auto& o = v.o[i]; float* c = o.comb; const uint32_t old = o.ph; o = OpState(); o.comb = c; if ((int) p[op (i, oMode)] == 5 || (int) p[op (i, oMode)] == 10) std::fill (c, c + combLen, 0.f); o.ph = ph == 0 ? 0 : ph == 1 ? (uint32_t) (rng.uni() * 4294967000.f) : old; } if (ph == 0 && u != 0) for (auto& o : v.o) o.ph = (uint32_t) (rng.uni() * 4294967000.f); }
         for (int l = 0; l < 3; ++l) { v.lph[l] = 0; v.ldone[l] = false; v.lrnd[l] = rng.bi(); v.lnew[l] = rng.bi(); }
@@ -267,12 +279,14 @@ private:
         for (auto& v : vo) if (v.active && v.held && v.note == n && (! chNow || v.ch == chNow)) { if (pedal) v.sus = true; else release (v); }
     }
 
-    struct DOn { int n; double off; }; DOn demoOn[24]; int demoN = 0, demoK = 0; double demoPos = 0;
+    Riff mel[MELS][MELN] {}; int melN[MELS] {}; struct DOn { int n; double off; }; DOn demoOn[24]; int demoN = 0, demoK = 0; double demoPos = 0;
     void demoTick()
     {
-        if (demoK < 1 || demoK > (int) riffs().size()) return; const auto& R = riffs()[(size_t) demoK - 1].n;
-        for (int i = 0; i < demoN;) if (demoPos >= demoOn[i].off || demoOn[i].off - demoPos > 9) { noteOff (demoOn[i].n); demoOn[i] = demoOn[--demoN]; } else ++i;
-        const double adv = bpm / 60 * CB / sr; double at = std::fmod (demoPos, 16.0); for (auto& r : R) if (r.at >= at - 1e-9 && r.at < at + adv - 1e-9 && demoN < 24) { noteOn (r.n, r.v); demoOn[demoN++] = { r.n, demoPos + r.len }; }
+        const int want = p[P_PLAY] > .5f ? (int) p[P_MEL] + 1 : 0; if (want != demoK) demo (want); live.demoAt = -1;
+        const Riff* R = nullptr; int nR = 0; if (demoK > MEL0 && demoK <= MEL0 + MELS) { R = mel[demoK - 1 - MEL0]; nR = melN[demoK - 1 - MEL0]; } else if (demoK > 0 && demoK <= (int) riffs().size()) { const auto& q = riffs()[(size_t) demoK - 1].n; R = q.data(); nR = (int) q.size(); } if (demoK < 1) return;
+        if (hostPlay && std::fabs (demoPos - pos) > .06) { for (int i = 0; i < demoN; ++i) noteOff (demoOn[i].n); demoN = 0; demoPos = pos; }   // with the song
+        for (int i = 0; i < demoN;) if (demoPos >= demoOn[i].off || demoOn[i].off - demoPos > 17) { noteOff (demoOn[i].n); demoOn[i] = demoOn[--demoN]; } else ++i;
+        const double adv = bpm / 60 * CB / sr; double at = std::fmod (demoPos, 16.0); if (at < 0) at += 16; live.demoAt = (float) at; for (int i = 0; i < nR; ++i) { const Riff& r = R[i]; if ((r.at >= at - 1e-9 && r.at < at + adv - 1e-9) || r.at < at + adv - 16 - 1e-9) if (demoN < 24) { noteOn (r.n, r.v); demoOn[demoN++] = { r.n, demoPos + r.len }; } }
         demoPos += adv;
     }
     void clock()
@@ -294,10 +308,11 @@ private:
             if (! ks.empty() && offs < 90)
             {
                 const bool sq = p[P_SEQ] > .5f; float g = p[P_AGATE], ve = 1; int sh[1 + MORE] = { 0 }, ns = 1; bool on = true;
-                if (sq) { on = p[step (s, 0)] > .5f; ns = 0; for (int z = 0; z <= MORE; ++z) { const int x = (int) std::lround (p[stepNote (s, z)]); if (x > NOFF) sh[ns++] = x; } ve = p[step (s, 2)]; g *= p[step (s, 3)]; }
+                const int armed = slArm; slArm = -1; accNow = sq && p[P_SACC + s] > .5f ? p[P_ACC] : 0.f; const bool sld = sq && p[P_SSLD + s] > .5f; if (sq) { on = p[step (s, 0)] > .5f; ns = 0; for (int z = 0; z <= MORE; ++z) { const int x = (int) std::lround (p[stepNote (s, z)]); if (x > NOFF) sh[ns++] = x; } ve = p[step (s, 2)]; g *= p[step (s, 3)]; }
                 if (on)
                 {
-                    const double off = pos + len * g; int played[32], np = 0; auto one = [&] (int n, float v) { n = std::min (127, std::max (0, n)); for (int i = 0; i < np; ++i) if (played[i] == n) return; if (np >= 24) return; played[np++] = n; for (int i = 0; i < offs; ++i) if (offQ[i].n == n) { stopNote (n); offQ[i] = offQ[--offs]; break; } playNote (n, clampf (v * ve, .02f, 1)); offQ[offs++] = { n, off }; }; auto hit = [&] (int n, float v) { for (int z = 0; z < ns; ++z) one (n + sh[z], v); };
+                    const int nx = (s + 1) % sl; const double off = pos + len * (sld ? (p[step (nx, 0)] > .5f ? std::max (1.55f, g) : 1.f) : g); int played[32], np = 0; const bool single = ns == 1 && (ks.size() == 1 || p[P_ARP] > .5f);
+                    auto tie = [&] (int n, float v) { if (armed < 0 || ! single) return false; n = std::min (127, std::max (0, n)); int at = -1; for (int i = 0; i < offs; ++i) if (offQ[i].n == armed) at = i; if (at < 0) return false; bool any = false; for (auto& q : vo) if (q.active && q.held && q.fadeT == 1 && q.note == armed) { q.note = n; q.sl = true; q.acc = accNow; any = true; } if (! any) return false; for (auto& q : monoStack) if (q.n == armed) q.n = n; offQ[at] = { n, off }; prevNote = (float) n; (void) v; return true; }; auto one = [&] (int n, float v) { if (np == 0 && tie (n, v)) { if (sld) slArm = std::min (127, std::max (0, n)); return; } n = std::min (127, std::max (0, n)); if (sld && single) slArm = n; for (int i = 0; i < np; ++i) if (played[i] == n) return; if (np >= 24) return; played[np++] = n; for (int i = 0; i < offs; ++i) if (offQ[i].n == n) { stopNote (n); offQ[i] = offQ[--offs]; break; } playNote (n, clampf (v * ve, .02f, 1)); offQ[offs++] = { n, off }; }; auto hit = [&] (int n, float v) { for (int z = 0; z < ns; ++z) one (n + sh[z], v); };
                     if (p[P_ARP] > .5f)
                     {
                         K srt[32]; int c = 0; for (auto& q : ks) if (c < 32) srt[c++] = q; const int md = (int) p[P_AMODE], oc = std::max (1, (int) p[P_AOCT]);
@@ -308,6 +323,7 @@ private:
                     }
                     else { K cp[32]; int c = 0; for (auto& q : ks) if (c < 32) cp[c++] = q; for (int i = 0; i < c; ++i) hit (cp[i].n, cp[i].v); }
                 }
+                accNow = 0;
             }
         }
         pos += adv;
@@ -325,15 +341,17 @@ private:
         const float ks = 1 - std::exp (-CB / (.008f * sr)); const auto& T = table();
         for (int i = 0; i < NP; ++i) { const float d = p[i] - sm[i]; if (d != 0) sm[i] = T[(size_t) i].integer || std::fabs (d) < 1e-5f ? p[i] : sm[i] + d * ks; }
         bndS += (bnd - bndS) * ks; mwS += (mw - mwS) * ks; atS += (at - atS) * ks;
-        demoTick(); clock(); if (hostPlay) fxr.beat = pos;
+        demoTick(); clock(); wasRun = running(); if (hostPlay) fxr.beat = pos;
         for (int l = 0; l < 3; ++l) { glph[l] += lfoInc (l, 0); if (glph[l] >= 1) { glph[l] -= std::floor (glph[l]); glrnd[l] = glnew[l]; glnew[l] = rng.bi(); } }
         const int os = p[P_QUAL] > .5f ? 4 : 2, m = CB * os; std::memset (busL, 0, sizeof (float) * (size_t) m); std::memset (busR, 0, sizeof (float) * (size_t) m);
         int cnt = 0; Voice* newest = nullptr;
         for (auto& v : vo) if (v.active) { vBlock (v, os, nullptr); for (int i = 0; i < m; ++i) { busL[i] += pvL[i]; busR[i] += pvR[i]; } if (v.active) ++cnt; if (! newest || v.age > newest->age) newest = &v; }
+        lastS[0] = busL[m - 1]; lastS[1] = busR[m - 1]; if (dcl[0] != 0 || dcl[1] != 0) { const float k = std::exp (-1.f / (.0025f * sr * os)); for (int i = 0; i < m; ++i) { busL[i] += dcl[0]; busR[i] += dcl[1]; dcl[0] *= k; dcl[1] *= k; } if (std::fabs (dcl[0]) + std::fabs (dcl[1]) < 1e-6f) dcl[0] = dcl[1] = 0; lastS[0] += dcl[0]; lastS[1] += dcl[1]; }
         live.voices = cnt; if (newest) { for (int i = 0; i < OPS; ++i) live.lev[i] = newest->lv[i]; for (int i = 0; i < 3; ++i) { live.eg[i] = newest->ge[i].v; live.lfo[i] = newest->lval[i]; } live.hz = 440 * exp2f_ ((newest->pitch - 69) / 12); } else for (auto& x : live.lev) x = 0;
         if (os == 4) { half (0, busL, busR, m); half (1, busL, busR, m / 2); } else half (1, busL, busR, m);
         const double vol = sm[P_VOL] * sm[P_VOL] * 1.1 * std::pow (10.0, sm[P_TRIM] / 20.0), R = 1 - 6.2832 * 8 / sr;
         for (int i = 0; i < CB; ++i) for (int c = 0; c < 2; ++c) { const double x = (c ? busR : busL)[i]; dcy[c] = x - dcx[c] + R * dcy[c]; dcx[c] = x; (c ? outR : outL)[i] = dcy[c] * vol; }
+        heal[0].run (outL, outR, CB, sr);
         // FX rack
         float fbuf[FXN]; std::copy (sm + P_FX, sm + P_FX + FXN, fbuf); for (int k = 0; k < 9; ++k) { const float t = p[P_XON + k] > .5f ? 1.f : 0.f; xg[k] += (t - xg[k]) * ks; if (std::fabs (t - xg[k]) < 1e-4f) xg[k] = t; }
         { static const int mixes[9] = { xDrvMix, -1, xOpMix, xChoMix, xMMxB, xDlyMix, xRevMix, xOtt, xDmMix }; for (int k = 0; k < 9; ++k) if (mixes[k] >= 0) fbuf[mixes[k]] *= xg[k]; if (xg[0] == 0) fbuf[xDrive] = fbuf[xTrans] = fbuf[xFuzz] = 0; fxr.eqGate = p[P_XON + onEq] > .5f ? 1 : 0; }   // the lights on the FX tabs
@@ -364,7 +382,7 @@ private:
             }
         }
         fxr.push = std::pow (10.0, f[xLimPush] / 20.0); fxr.ceilLin = std::pow (10.0, f[xLimCeil] / 20.0);
-        fxr.run (outL, outR, CB, fp, bpm); live.opGR = (float) fxr.opGR; live.limGR = (float) fxr.limGR; for (int b = 0; b < 4; ++b) { live.dmGR[b] = mbM > .001f ? fxr.mpaw.bandGr[b] : 0; live.mbLv[b] = fxr.mpaw.bandLvl[b]; live.mbLim[b] = mbM > .001f ? fxr.mpaw.bandLimGr[b] : 0; } for (int b = 0; b < EQB; ++b) live.eqd[b] = (float) fxr.eqDyn[b];
+        fxr.run (outL, outR, CB, fp, bpm); heal[1].run (outL, outR, CB, sr); live.opGR = (float) fxr.opGR; live.limGR = (float) fxr.limGR; for (int b = 0; b < 4; ++b) { live.dmGR[b] = mbM > .001f ? fxr.mpaw.bandGr[b] : 0; live.mbLv[b] = fxr.mpaw.bandLvl[b]; live.mbLim[b] = mbM > .001f ? fxr.mpaw.bandLimGr[b] : 0; } for (int b = 0; b < EQB; ++b) live.eqd[b] = (float) fxr.eqDyn[b];
         safe.run (outL, outR, CB, std::pow (10.0, sm[P_MOUT] / 20.0) * (sm[P_MOUT] <= -59.9f ? 0 : 1), p[P_SAFE] > .5f); live.safeGR = (float) safe.gr;
         for (int i = 0; i < CB; ++i) { live.eqA[live.ew] = fxr.eqTapIn[i]; live.eqB[live.ew] = fxr.eqTapOut[i]; live.ew = (live.ew + 1) & 4095; }
         for (int i = 0; i < CB; ++i) if (! std::isfinite (outL[i]) || ! std::isfinite (outR[i])) { outL[i] = outR[i] = 0; bad = true; }
@@ -456,7 +474,7 @@ private:
         const float dt = CB / sr, osr = sr * os; const int N = CB * os; const auto& tb = tables();
         // --- sources ---
         float s[NSRC] {}; const float ts = exp2f_ (-(v.note - 60) / 48.f);   // higher notes run slightly faster envelopes
-        for (int e = 0; e < 3; ++e) { const float* g = p + eg (e, 0); s[sEF + e] = v.ge[e].run (dt, 0, sec (eg (e, eA), g[eA]), sec (eg (e, eD), g[eD]) * ts, g[eLoop] > .5f ? 0.f : g[eS], g[eLoop] > .5f ? .0005f : .0005f, g[eLoop] > .5f ? 0.f : g[eS], sec (eg (e, eR), g[eR]) * ts, 4, g[eLoop] > .5f); }
+        for (int e = 0; e < 3; ++e) { const float* g = p + eg (e, 0); s[sEF + e] = v.ge[e].run (dt, 0, sec (eg (e, eA), g[eA]), sec (eg (e, eD), g[eD]) * ts * (e == 0 ? 1 - .5f * v.acc : 1), g[eLoop] > .5f ? 0.f : g[eS], g[eLoop] > .5f ? .0005f : .0005f, g[eLoop] > .5f ? 0.f : g[eS], sec (eg (e, eR), g[eR]) * ts, 4, g[eLoop] > .5f); }
         v.lage += dt; const float lr[3] = { modS[&v - vo][0], modS[&v - vo][1], modS[&v - vo][2] };
         for (int l = 0; l < 3; ++l)
         {
@@ -471,7 +489,7 @@ private:
         for (int l = 0; l < 3; ++l) modS[&v - vo][l] = d[dL1 + l];
         if (v.age == ageC) for (int k = 0; k < 4; ++k) xm[k] += (d[dXDrv + k] - xm[k]) * .2f;
         // --- pitch ---
-        const float target = previewNote > 0 ? previewNote : (float) v.note; if (p[P_GLIDE] > 0 && previewNote < 0) { const float c = 1 - std::exp (-dt / (envSec (p[P_GLIDE]) * .3f)); v.pitch += (target - v.pitch) * c; } else v.pitch = target;
+        const float target = previewNote > 0 ? previewNote : (float) v.note; if (p[P_GLIDE] > 0 && previewNote < 0) { const float c = 1 - std::exp (-dt / (envSec (p[P_GLIDE]) * .3f)); v.pitch += (target - v.pitch) * c; } else if (v.sl && previewNote < 0) { v.pitch += (target - v.pitch) * (1 - std::exp (-dt / .02f)); } else v.pitch = target;
         v.driftT += (rng.bi() - v.driftT) * dt * 3; v.driftV += (v.driftT - v.driftV) * dt * 4;
         const float cub = d[dPitch] * std::fabs (d[dPitch]) * 24;
         const float vib = s[sL1] * (sm[P_L1P] * sm[P_L1P] * 12 + mwS * .35f);
@@ -526,8 +544,8 @@ private:
             const float out = q[oOut] * (p[op (j, oOn)] > .5f ? 1 : 0), pn = q[oPan]; k.oL = out * (anyPan ? std::sqrt (.5f * (1 - pn)) * 1.41421356f : 1.f); k.oR = out * (anyPan ? std::sqrt (.5f * (1 + pn)) * 1.41421356f : 1.f);
         }
         // --- filter ---
-        const bool fon = p[P_FON] > .5f; const int ft = (int) p[P_FTYPE]; const float cn = clampf (sm[P_FCUT] + s[sEF] * sm[P_FENV] + s[sL2] * sm[P_L2C] * .5f + d[dCut] + (v.vel - 1) * sm[P_FVEL] * .5f + sm[P_FKEY] * (v.pitch - 60) / 12 * .1003f, 0, 1.05f);
-        if (v.age == ageC) live.cut = cn; const float res = clampf (sm[P_FRES] + d[dRes], 0, 1), g1 = std::tan (3.14159265f * std::min (cutHz (cn) / osr, .42f)); if (v.fresh) { v.fg = g1; v.fk = res; } float g = v.fg, rs = v.fk; const float dg = (g1 - g) / N, dr = (res - rs) / N; v.fg = g1; v.fk = res;
+        const bool fon = p[P_FON] > .5f; const int ft = (int) p[P_FTYPE]; const float cn = clampf (sm[P_FCUT] + v.acc * .09f + s[sEF] * sm[P_FENV] + s[sL2] * sm[P_L2C] * .5f + d[dCut] + (v.vel - 1) * sm[P_FVEL] * .5f + sm[P_FKEY] * (v.pitch - 60) / 12 * .1003f, 0, 1.05f);
+        if (v.age == ageC) live.cut = cn; const float res = clampf (sm[P_FRES] + d[dRes] + v.acc * .12f * (sm[P_FRES] > .3f), 0, 1), g1 = std::tan (3.14159265f * std::min (cutHz (cn) / osr, .42f)); if (v.fresh) { v.fg = g1; v.fk = res; } float g = v.fg, rs = v.fk; const float dg = (g1 - g) / N, dr = (res - rs) / N; v.fg = g1; v.fk = res;
         float vg[3] {}, dv_[3] {}, va[3] {}; if (fon && ft == 10)   // three formants, the cutoff walks through the vowels
         {
             float fr[3]; vowelAt (cn, fr, va); for (int q = 0; q < 3; ++q) { const float gg = std::tan (3.14159265f * std::min (fr[q] / osr, .42f)); if (v.vg[q] == 0) v.vg[q] = gg; vg[q] = v.vg[q]; dv_[q] = (gg - vg[q]) / N; v.vg[q] = gg; }
@@ -535,7 +553,7 @@ private:
         const float drv = 1 + sm[P_FDRV] * sm[P_FDRV] * 12, mk = 1 / std::pow (drv, .6f); const bool dOn = drv > 1.001f;
         // --- voice level ---
         v.fade += clampf (v.fadeT - v.fade, -dt / .006f, dt / .006f); const float uni = std::max (1.f, p[P_UNI]);
-        const float amp = v.fade * (1 - sm[P_VEL] * (1 - v.vel) * .9f) * clampf (1 + d[dVol], 0, 2) * .62f / std::sqrt (uni); const float pan = clampf (v.uPos * sm[P_USPR] + d[dPan], -1, 1), tl = std::sqrt (.5f * (1 - pan)) * 1.41421356f * amp, tr = std::sqrt (.5f * (1 + pan)) * 1.41421356f * amp;
+        v.accS += (v.acc - v.accS) * std::min (1.f, dt / .004f); const float amp = (1 + .55f * v.accS) * v.fade * (1 - sm[P_VEL] * (1 - v.vel) * .9f) * clampf (1 + d[dVol], 0, 2) * .62f / std::sqrt (uni); const float pan = clampf (v.uPos * sm[P_USPR] + d[dPan], -1, 1), tl = std::sqrt (.5f * (1 - pan)) * 1.41421356f * amp, tr = std::sqrt (.5f * (1 + pan)) * 1.41421356f * amp;
         if (v.fresh) { v.pL = tl; v.pR = tr; } float aL = v.pL, aR = v.pR; const float dL = (tl - aL) / N, dR = (tr - aR) / N; v.pL = tl; v.pR = tr; v.fresh = false;
         const int chs = anyPan ? 2 : 1; int ord[OPS], no = 0; for (int j = OPS - 1; j >= 0; --j) if (c[j].use) ord[no++] = j;
 

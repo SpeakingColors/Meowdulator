@@ -18,7 +18,7 @@ async def main():
                 await g.evaluate('U.ui_load(U.ui_find(1))'); await g.wait_for_timeout(500)
             await g.wait_for_timeout(700)
             if n=='fx':
-                for m,x in (('fx_motion',120),('fx_eq',490),('fx_dyn',625),('fx_space',1120)):
+                for m,x in (('fx_motion',120),('fx_eq',490),('fx_dyn',870),('fx_space',625)):
                     await click(x,81); await g.mouse.move(700,850); await g.wait_for_timeout(700); await g.screenshot(path=f'/tmp/s_{m}.png')
             else: await g.mouse.move(700,850); await g.screenshot(path=f'/tmp/s_{n}.png')
         await g.evaluate('U.ui_page(0)'); await click(1150,339); await g.mouse.move(700,850); await g.wait_for_timeout(500); await g.screenshot(path='/tmp/s_keys.png'); await click(1068,339)

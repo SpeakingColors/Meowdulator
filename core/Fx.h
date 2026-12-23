@@ -224,6 +224,24 @@ private:
 struct DlyP { double timeMs = 450, feedback = 0.35, shiftSemis = 0, dampHz = 5000, mix = 0.5, shimmerAmount = 0, crossFb = 0, wide = 0, tap2 = 0, tap2Ratio = 0.5, voices = 1, slope = 0,
               wander = 0, spin = 0.5, diffusion = 0; int type = 2; bool hold = false; double duck = 0, duckThr = 0.3, smear = 0, modDepth = 0, modRate = 0.8, level = 1; };
 
+// Low and high cut for the wet sound of delay and reverb: 6, 12 or 24 dB per octave, slope 0 to 2 blends without a click
+struct WetCut
+{
+    struct Svf { double a = 0, b = 0; void run (double x, double g, double k, double& lo, double& hi) { const double h = (x - (k + g) * a - b) / (1 + g * (g + k)), m = g * h + a, l = g * m + b; a = g * h + m; b = g * m + l; lo = l; hi = h; } };
+    double hz[2] { -1, -1 }, g[2] {}, k1[2] {}, one[2][2] {}, slope = 0; Svf f[2][2][3]; bool use = false;
+    void set (double hp, double lp, double sl, double sr) { use = hp > 20.5 || lp < 19999; slope = std::min (2.0, std::max (0.0, sl)); const double v[2] = { hp, lp }; for (int i = 0; i < 2; ++i) if (v[i] != hz[i]) { hz[i] = v[i]; const double w = std::min (v[i], 0.45 * sr) / sr; g[i] = std::tan (3.14159265358979 * w); k1[i] = 1 - std::exp (-6.283185307 * w); } }
+    void run (double& L, double& R)
+    {
+        double* q[2] = { &L, &R }; for (int c = 0; c < 2; ++c)
+        {
+            const double x = *q[c]; double y = 0, lo, hi; one[c][1] += k1[1] * (x - one[c][1]); one[c][0] += k1[0] * (one[c][1] - one[c][0]); const double y6 = one[c][1] - one[c][0];
+            if (slope <= 0) { *q[c] = y6; continue; }
+            f[c][0][0].run (x, g[0], 1.41421356, lo, hi); double y12 = hi; f[c][1][0].run (y12, g[1], 1.41421356, lo, hi); y12 = lo; double y24 = x;
+            if (slope > 1) { f[c][0][1].run (y24, g[0], 0.76536686, lo, hi); f[c][0][2].run (hi, g[0], 1.84775907, lo, hi); f[c][1][1].run (hi, g[1], 0.76536686, lo, hi); f[c][1][2].run (lo, g[1], 1.84775907, lo, hi); y24 = lo; }
+            y = slope <= 1 ? y6 + (y12 - y6) * slope : y12 + (y24 - y12) * (slope - 1); *q[c] = y;
+        }
+    }
+};
 class ShimDelay
 {
 public:
@@ -294,10 +312,13 @@ public:
         for (int c = 0; c < 2; ++c)
         {
             double x = inn[c]; if (p.diffusion > 0) { const double g = 0.15 + 0.5 * p.diffusion; for (auto& ap : dif[c]) x = ap.tick (x, g); }
-            dl[c].push (x + std::tanh (fb[c] * (1 - ax) + fb[1 - c] * xf)); out[c] = dry[c] * (1 - p.mix) + (lp[c] + d2[c] + dv[c]) * p.mix * dg * p.level * rg;
+            dl[c].push (x + std::tanh (fb[c] * (1 - ax) + fb[1 - c] * xf)); out[c] = lp[c] + d2[c] + dv[c];
         }
+        cutW += ((cut.use ? 1 : 0) - cutW) * 0.004; if (! cut.use && cutW < 1e-4) cutW = 0; if (cutW > 0) { double a = out[0], b = out[1]; cut.run (a, b); out[0] += (a - out[0]) * cutW; out[1] += (b - out[1]) * cutW; }
+        for (int c = 0; c < 2; ++c) out[c] = dry[c] * (1 - p.mix) + out[c] * p.mix * dg * p.level * rg;
         oL = out[0]; oR = out[1];
     }
+    WetCut cut; double cutW = 0;
     double oL = 0, oR = 0;
 private:
     double rnd (int k) { rng[k] = lcg (rng[k]); return ((rng[k] >> 8) & 0xFFFF) / 32768.0 - 1; }
@@ -307,7 +328,7 @@ private:
     double lp[2] {}, sm[2] {}, lfo[2] {}, revPh = 0, duckEnv = 0, duckG = 0, ph[8] {}, a[8] {}, b[8] {}; uint32_t rng[8] {};
 };
 
-struct RevS { int type = 1; RevP p; double shimmerSemis = 12, shimmerAmount = 0, shimmer2Semis = 7, shimmer2Amount = 0, wetHpHz = 20, wetLpHz = 20000;
+struct RevS { int type = 1; RevP p; double shimmerSemis = 12, shimmerAmount = 0, shimmer2Semis = 7, shimmer2Amount = 0, wetHpHz = 20, wetLpHz = 20000; double slope = 0;
               bool shimmer = true; double spGain = 1, shGain = 1, lxGain = 1, lexBlend = 0, mix = 0, level = 1; };
 
 // Spring, gated and reverse tails from Purrrverb
@@ -315,6 +336,7 @@ class ReverbUnit
 {
     wm::engine::SpringReverb spring; wm::engine::ReverseWet rvw; double gEnv = 0, gG = 0; int gHold = 0;
 public:
+    WetCut cut; bool steep = false;
     explicit ReverbUnit (double sr_) : sr (sr_), plate (sr_), hall (sr_), velvet (sr_), lex (sr_), ps { PShift (sr_, 80), PShift (sr_, 80) }, qs { PShift (sr_, 80), PShift (sr_, 80) } { spring.prepare ((float) sr_); rvw.prepare ((float) sr_); }
     void process (double inL, double inR, const RevS& s)
     {
@@ -352,12 +374,13 @@ public:
         if (bl > 0.001) { lex.process (fl, fr, s.p); xl = lex.oL * s.lxGain; xr = lex.oR * s.lxGain; }
         const double fbl = wl * (1 - bl) + xl * bl * (1 / LEX_LEVEL), fbr = wr * (1 - bl) + xr * bl * (1 / LEX_LEVEL);
         wl = wl * (1 - bl) + xl * bl; wr = wr * (1 - bl) + xr * bl; last[0] = std::tanh (fbl); last[1] = std::tanh (fbr);
-        if (s.wetHpHz > 20.5 || s.wetLpHz < 19999)
+        if (s.slope > 0.0001) { if (! steep) { steep = true; for (int c = 0; c < 2; ++c) { cut.one[c][1] = f[c * 2]; cut.one[c][0] = f[c * 2 + 1]; } } cut.set (s.wetHpHz, s.wetLpHz, s.slope, sr); cut.run (wl, wr); }
+        else { if (steep) { steep = false; for (int c = 0; c < 2; ++c) { f[c * 2] = cut.one[c][1]; f[c * 2 + 1] = cut.one[c][0]; } } if (s.wetHpHz > 20.5 || s.wetLpHz < 19999)
         {
             const double kh = 1 - std::exp (-6.2831853 * std::min (s.wetHpHz, 0.45 * sr) / sr), kl = 1 - std::exp (-6.2831853 * std::min (s.wetLpHz, 0.45 * sr) / sr); double w[2] = { wl, wr };
             for (int c = 0; c < 2; ++c) { f[c * 2] += kl * (w[c] - f[c * 2]); w[c] = f[c * 2]; f[c * 2 + 1] += kh * (w[c] - f[c * 2 + 1]); w[c] -= f[c * 2 + 1]; }
             wl = w[0]; wr = w[1];
-        }
+        } }
         oL = inL * (1 - s.mix) + wl * s.mix * s.level; oR = inR * (1 - s.mix) + wr * s.mix * s.level;
     }
     double oL = 0, oR = 0;
@@ -511,7 +534,7 @@ inline double lr4 (LRP& p, double x, int c) { return bq (p.f1, bq (p.f2, x, c, 1
 #define PAW_FX_KEYS(X) \
   X(drive,0) X(trans,0) X(fuzz,0) X(drvMix,0) X(choMix,0) X(choRate,0) X(choDepth,0) X(dlyMix,0) X(dlyDiv,1) X(dlyFb,0) X(dlyTone,0) X(dlyType,1) X(dlyShift,0) \
   X(dlyShim,0) X(dlyWide,0) X(dlyDuck,0) X(dlyMod,0) X(dlySync,1) X(dlyMs,0) X(dlyRst,1) X(revMix,0) X(revType,1) X(revSize,0) X(revDecay,0) X(revDamp,0) X(revPre,0) X(revMod,0) X(revColor,0) \
-  X(revShift,0) X(revShim,0) X(revShift2,0) X(revShim2,0) X(revHp,0) X(revLp,0) X(revLevel,0) X(lexMix,0) X(lexMode,1) X(lexBass,0) X(lexXover,0) X(lexShape,0) \
+  X(revShift,0) X(revShim,0) X(revShift2,0) X(revShim2,0) X(revHp,0) X(revLp,0) X(revSl,0) X(dlyHp,0) X(dlyLp,0) X(dlySl,0) X(revLevel,0) X(lexMix,0) X(lexMode,1) X(lexBass,0) X(lexXover,0) X(lexShape,0) \
   X(lexSpread,0) X(lexDiff,0) X(lexSpin,0) X(lexWander,0) X(lexEarly,0) X(opMode,1) X(opPr,0) X(opGn,0) X(opMix,0) X(ottAmt,0) X(dmMix,0) X(dmAmt,0) X(dmB1,0) \
   X(dmB2,0) X(dmB3,0) X(dmB4,0) X(dmOut,0) \
   X(e1on,1) X(e1ty,1) X(e1f,0) X(e1g,0) X(e1q,0) X(e1dy,1) X(e1th,0) X(e1dg,0) X(e1sa,1) X(e1am,0) X(e2on,1) X(e2ty,1) X(e2f,0) X(e2g,0) X(e2q,0) X(e2dy,1) X(e2th,0) X(e2dg,0) X(e2sa,1) X(e2am,0) \
@@ -598,7 +621,7 @@ public:
         const bool rvOn = revMix > 0.001 || rTail > 0;
         if (rvOn && ! rev) rev = std::make_unique<ReverbUnit> (sr);
         revS.type = (int) sk.revType; revS.mix = revMix; revS.level = sk.revLevel; revS.shimmerSemis = sk.revShift; revS.shimmerAmount = sk.revShim; revS.shimmer2Semis = sk.revShift2; revS.shimmer2Amount = sk.revShim2;
-        revS.wetHpHz = sk.revHp; revS.wetLpHz = sk.revLp; revS.lexBlend = sk.lexMix;
+        revS.wetHpHz = sk.revHp; revS.wetLpHz = sk.revLp; revS.lexBlend = sk.lexMix; revS.slope = sk.revSl; if (dly) dly->cut.set (sk.dlyHp, sk.dlyLp, sk.dlySl, sr);
         RevP& rp = revS.p;
         rp.decay = sk.revDecay; rp.dampHz = sk.revDamp; rp.preDelayMs = sk.revPre; rp.size = sk.revSize; rp.modDepth = sk.revMod; rp.color = sk.revColor; rp.special = special;
         rp.bass = sk.lexBass; rp.xoverHz = sk.lexXover; rp.shape = sk.lexShape; rp.spread = sk.lexSpread; rp.diffusion = sk.lexDiff; rp.spin = sk.lexSpin; rp.wander = sk.lexWander; rp.early = sk.lexEarly; rp.lexMode = (int) sk.lexMode;

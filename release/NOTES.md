@@ -1,7 +1,16 @@
-Meowdulator 0.5.1, test build: a six operator synthesizer (VST3 and standalone).
+Meowdulator 0.6.0, test build: a six operator synthesizer (VST3 and standalone).
 
 Download the one zip below. It has a folder for Windows, macOS and Linux, plus INSTALL.txt and the manual. Install it over the old version; your sounds and projects stay.
 Windows and macOS may warn about an unknown publisher because the installers are not signed; INSTALL.txt shows what to click.
+
+New in 0.6
+- Delay: Low Cut and High Cut for the echoes. Delay and reverb cuts can be 6, 12 or 24 dB steep
+- "Where they sit in the mix": one small display with the space of the delay and the reverb. Drag the circles
+- Reverb only, Both or Lexicat only: one click chooses which reverb plays
+- Text size in Settings: Normal, Large (now the standard) and Extra large for a TV across the room
+- FX tabs now show Delay and Reverb before the compressors and limiter, the way the sound really flows
+- 24 new sounds (243 in all): brass, club and pipe organ, steel pan, sitar, gamelan, gong, tabla, timpani, harmonica, talking robot, two basses, laser, reverse crash and three sequences
+- Three new delay presets: Behind the Lead, Clear of the Kick, Phone Line
 
 New in 0.5.1
 - Reese Alley is rebuilt: thicker, driven, with the growl pushed forward

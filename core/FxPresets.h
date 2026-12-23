@@ -16,8 +16,8 @@ inline std::vector<int> blockIds (int b)
         case bOpto: add ({ xOpPr, xOpGn, xOpMix, xOpMode }); break;
         case bMotA: add ({ xMTyA, xChoRate, xChoDepth, xMFbA, xMWdA, xMNoA, xChoMix }); break;
         case bMotB: add ({ xMTyB, xMRtB, xMDpB, xMFbB, xMWdB, xMNoB, xMMxB }); break;
-        case bDelay: for (int k = xDlyType; k <= xDlyMix; ++k) r.push_back (fx (k)); add ({ xDlySync, xDlyMs, xDlyClr }); break;
-        case bReverb: for (int k = xRevType; k <= xRevMix; ++k) r.push_back (fx (k)); for (int k = xRevColor; k <= xLexEarly; ++k) r.push_back (fx (k)); break;
+        case bDelay: for (int k = xDlyType; k <= xDlyMix; ++k) r.push_back (fx (k)); add ({ xDlySync, xDlyMs, xDlyClr }); r.push_back (P_DHP); r.push_back (P_DLP); r.push_back (P_DSL); break;
+        case bReverb: for (int k = xRevType; k <= xRevMix; ++k) r.push_back (fx (k)); for (int k = xRevColor; k <= xLexEarly; ++k) r.push_back (fx (k)); r.push_back (P_RSL); break;
         case bUp: add ({ xOtt }); break;
         case bPaw: add ({ xDmAmt, xDmMix }); for (int k = xMbX1; k < xLimPush; ++k) r.push_back (fx (k)); break;
         default: add ({ xLimPush, xLimCeil });
@@ -74,6 +74,8 @@ inline std::vector<FxPreset> makeFx (int b)
     {
         auto d = [&] (const char* n, const char* t, int ty, int dv, float mix, float fb, float tone, V more = {}) { V v { F (xDlyType, (float) ty), F (xDlyDiv, (float) dv), F (xDlyMix, mix), F (xDlyFb, fb), F (xDlyTone, tone) }; for (auto& x : more) v.push_back (x); add (n, t, std::move (v)); };
         d ("Wide Ping Lead", "Left, right, left.", 2, 3, .25f, .34f, .4f); d ("Dotted Echo", "The trance classic.", 0, 2, .3f, .4f, .5f); d ("Octave Echo", "Each echo an octave up.", 0, 3, .35f, .55f, .6f, { F (xDlyShift, 12), F (xDlyShim, .7f) }); d ("Rising Stairs", "Climbs away.", 0, 3, .35f, .6f, .45f, { F (xDlyShift, 12), F (xDlyShim, .6f) }); d ("Tape Echo", "Dark and wobbly.", 1, 1, .3f, .45f, .35f, { F (xDlyMod, .5f) }); d ("Chorus Echo", "Moving echoes.", 3, 3, .3f, .45f, .6f, { F (xDlyMod, .5f) }); d ("Reverse Echo", "Backwards.", 4, 3, .4f, .4f, .6f); d ("Ducked Dotted", "Steps aside while you play.", 0, 2, .4f, .5f, .55f, { F (xDlyDuck, .7f) }); d ("Eurodance Slap", "Short and busy.", 0, 0, .3f, .6f, .5f);
+        auto cut = [] (float hz) { return std::log10 (hz / 20) / 3; }; V a { { P_DHP, cut (300) }, { P_DLP, cut (4500) }, { P_DSL, 2 } }, k { { P_DHP, cut (180) }, { P_DLP, cut (9000) }, { P_DSL, 2 } }, h { { P_DHP, cut (600) }, { P_DLP, cut (2600) }, { P_DSL, 2 } };
+        d ("Behind the Lead", "Echoes cut top and bottom, so the lead stays in front.", 2, 2, .32f, .42f, .7f, a); d ("Clear of the Kick", "Full echoes, nothing under 180 Hz.", 2, 3, .28f, .4f, .75f, k); d ("Phone Line", "Thin echoes from another room.", 0, 3, .4f, .5f, .7f, h);
     }
     else if (b == bReverb)
     {

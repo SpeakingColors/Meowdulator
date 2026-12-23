@@ -156,7 +156,7 @@ public:
     void jump()   // the knobs were just swapped for another whole sound: no click, held keys go on in the new one
     {
         K h[90]; int n = 0; for (auto& k : down) if (n < 60) h[n++] = k; if (! wasRun) for (auto& v : vo) if (v.active && (v.held || v.sus) && v.fadeT == 1 && n < 84) { bool has = false; for (int i = 0; i < n; ++i) has |= h[i].n == v.note && h[i].ch == v.ch; if (! has) h[n++] = { v.note, v.vel, v.ch }; }
-        for (int i = 0; i < NP; ++i) if (i < P_FX || i >= P_FX + FXN) sm[i] = p[i];   /* the effects glide over as if their knobs moved */ dcl[0] = lastS[0]; dcl[1] = lastS[1]; heal[0].hit = heal[1].hit = true; for (auto& v : vo) { v.active = false; for (int i = 0; i < OPS; ++i) v.o[i].a = 0; } monoStack.clear(); offs = 0; slArm = -1;
+        for (int i = 0; i < NP; ++i) if ((i < P_FX || i >= P_FX + FXN) && i < P_DHP) sm[i] = p[i];   /* the effects glide over as if their knobs moved */ dcl[0] = lastS[0]; dcl[1] = lastS[1]; heal[0].hit = heal[1].hit = true; for (auto& v : vo) { v.active = false; for (int i = 0; i < OPS; ++i) v.o[i].a = 0; } monoStack.clear(); offs = 0; slArm = -1;
         if (running()) { arpI = 0; lastStep = -1000000; pend = -1; if (! hostPlay) pos = 0; } else for (int i = 0; i < n; ++i) { chNow = h[i].ch; playNote (h[i].n, h[i].v); } chNow = 0;
     }
     void setTempo (double b) { if (b > 10 && b < 500) bpm = b; }
@@ -357,7 +357,7 @@ private:
         { static const int mixes[9] = { xDrvMix, -1, xOpMix, xChoMix, xMMxB, xDlyMix, xRevMix, xOtt, xDmMix }; for (int k = 0; k < 9; ++k) if (mixes[k] >= 0) fbuf[mixes[k]] *= xg[k]; if (xg[0] == 0) fbuf[xDrive] = fbuf[xTrans] = fbuf[xFuzz] = 0; fxr.eqGate = p[P_XON + onEq] > .5f ? 1 : 0; }   // the lights on the FX tabs
         const float* f = fbuf; auto md = [&] (int k, float b) { static const int own[4] = { onDrive, onMotA, onDelay, onReverb }; return (double) clampf (b + xm[k] * xg[own[k]], 0, 1); };
         fp.drive = md (0, f[xDrive]); fp.trans = f[xTrans]; fp.fuzz = f[xFuzz]; fp.drvMix = f[xDrvMix]; fp.choRate = f[xChoRate]; fp.choDepth = f[xChoDepth]; fp.choMix = md (1, f[xChoMix]);
-        fp.dlyType = f[xDlyType]; fp.dlyDiv = f[xDlyDiv]; fp.dlyFb = f[xDlyFb]; fp.dlyTone = f[xDlyTone]; fp.dlyWide = f[xDlyWide]; fp.dlyMod = f[xDlyMod]; fp.dlyDuck = f[xDlyDuck]; fp.dlyShim = f[xDlyShim]; fp.dlyShift = f[xDlyShift]; fp.dlyMix = md (2, f[xDlyMix]);
+        fp.dlyType = f[xDlyType]; fp.dlyDiv = f[xDlyDiv]; fp.dlyFb = f[xDlyFb]; fp.dlyTone = f[xDlyTone]; fp.dlyWide = f[xDlyWide]; fp.dlyMod = f[xDlyMod]; fp.dlyDuck = f[xDlyDuck]; fp.dlyShim = f[xDlyShim]; fp.dlyShift = f[xDlyShift]; fp.dlyMix = md (2, f[xDlyMix]); fp.dlyHp = cutHz (sm[P_DHP]); fp.dlyLp = cutHz (sm[P_DLP]); fp.dlySl = p[P_DSL]; fp.revSl = p[P_RSL];
         fp.revType = f[xRevType]; fp.revSize = f[xRevSize]; fp.revDecay = f[xRevDecay]; fp.revDamp = cutHz (f[xRevDamp]); fp.revPre = f[xRevPre]; fp.revMod = f[xRevMod]; fp.revShim = f[xRevShim]; fp.revHp = cutHz (f[xRevHp]); fp.revLp = cutHz (f[xRevLp]); fp.revMix = md (3, f[xRevMix]);
         fp.opPr = f[xOpPr]; fp.opGn = f[xOpGn]; fp.opMix = f[xOpMix]; fp.ottAmt = f[xOtt]; fp.dmAmt = f[xDmAmt]; fp.dmMix = f[xDmMix];
         fp.dlySync = f[xDlySync]; fp.dlyMs = f[xDlyMs]; fp.dlyRst = f[xDlyClr]; fp.revColor = f[xRevColor]; fp.revLevel = f[xRevLevel]; fp.revShift = f[xRevSt]; fp.revShim2 = f[xRevShim2]; fp.revShift2 = f[xRevSt2]; fxr.special = f[xRevSpec];

@@ -38,7 +38,7 @@ struct Params
     double revShim2 = 0;
     double revHp = 20;
     double revLp = 20000;
-    double revLevel = 1;
+    double revLevel = 1, revSl = 0, dlyHp = 20, dlyLp = 20000, dlySl = 1;
     double lexMix = 0;
     double lexMode = 0;
     double lexBass = 1;

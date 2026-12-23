@@ -30,7 +30,7 @@ enum FxP { xDrive, xTrans, xFuzz, xDrvMix, xChoRate, xChoDepth, xChoMix, xDlyTyp
            xEq, EQB = 8, EQK = 10, FXN = xEq + EQB * EQK };
 enum EqK { qOn, qTy, qF, qG, qQ, qDy, qTh, qDg, qSa, qAm };
 constexpr int MORE = 5, NOFF = -25;   // extra notes per step; -25 means no note
-constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, NP = P_XON + 9;
+constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, P_MPE = P_XON + 9, NP = P_MPE + 1;
 enum OxP { oxTy, oxKN, oxKL, oxKH, oxRK, oxEG };   // later additions per operator, kept at the end so old ids stay put
 inline int ox (int i, int k) { return P_OX + i * OXN + k; }
 enum XOn { onDrive, onEq, onOpto, onMotA, onMotB, onDelay, onReverb, onUp, onPaw };
@@ -52,12 +52,12 @@ struct Info { std::string id, name, tip; float mn = 0, mx = 1, def = 0; bool int
 
 inline std::vector<std::string> split (const char* s) { std::vector<std::string> v; std::string c; for (; *s; ++s) if (*s == '|') { v.push_back (c); c.clear(); } else c += *s; v.push_back (c); return v; }
 #define MD_MODES "FM|Ring|Filter|Filter FM|Fold|Comb|Crush|Drive|Phaser|EQ|Echo|Shaper"
-#define MD_WAVES "Sine|Triangle|Saw|Square|Pulse 25|Half Sine W3|Full Sine|Organ|Hollow|Bell|Glass|Aah|Meow|Saw 5|Square 3|Sine 8-bit|Noise|Pitched Noise|Twin Sine|Fifth|Pulse 12|Ooh|Quarter Sine|Pink Noise|Pinch W2|Half Pinch W4|Quick Sine W5|Quick Pinch W6|Two Humps W7|Two Pinches W8"
+#define MD_WAVES "Sine|Triangle|Saw|Square|Pulse 25|Half Sine W3|Full Sine|Organ|Hollow|Bell|Glass|Aah|Meow|Saw 5|Square 3|Sine 8-bit|Noise|Pitched Noise|Twin Sine|Fifth|Pulse 12|Ooh|Quarter Sine|Pink Noise|Pinch W2|Half Pinch W4|Quick Sine W5|Quick Pinch W6|Two Humps W7|Two Pinches W8|Parabola|Folded Sine|Vowel Sine"
 #define MD_DIVS "4 bars|2 bars|1 bar|1/2|1/4|1/4T|1/8|1/8T|1/16|1/16T|1/32"
-#define MD_SRCS "None|EG Filter|EG Pitch|EG Mod|LFO 1|LFO 2|LFO 3|Velocity|Key|Mod Wheel|Aftertouch|Bend|Random|Lane 1|Lane 2|Lane 3|Lane 4|Macro 1|Macro 2|Macro 3|Macro 4"
-#define MD_DSTS "None|Pitch|Op 1 Pitch|Op 2 Pitch|Op 3 Pitch|Op 4 Pitch|Op 5 Pitch|Op 6 Pitch|Op 1 Level|Op 2 Level|Op 3 Level|Op 4 Level|Op 5 Level|Op 6 Level|Op 1 Bend|Op 2 Bend|Op 3 Bend|Op 4 Bend|Op 5 Bend|Op 6 Bend|Op 1 Tone|Op 2 Tone|Op 3 Tone|Op 4 Tone|Op 5 Tone|Op 6 Tone|FM Amount|Feedback|Cutoff|Resonance|Volume|Pan|LFO 1 Rate|LFO 2 Rate|LFO 3 Rate|Unison Detune|FX Drive|FX Chorus|FX Delay|FX Reverb"
-enum Src { sNone, sEF, sEP, sEM, sL1, sL2, sL3, sVel, sKey, sMW, sAT, sBend, sRnd, sLane, sMacro = sLane + 4, NSRC = sMacro + 4 };
-enum Dst { dNone, dPitch, dOpP, dOpL = dOpP + 6, dOpB = dOpL + 6, dOpT = dOpB + 6, dFM = dOpT + 6, dFb, dCut, dRes, dVol, dPan, dL1, dL2, dL3, dUni, dXDrv, dXCho, dXDly, dXRev, NDST };
+#define MD_SRCS "None|EG Filter|EG Pitch|EG Mod|LFO 1|LFO 2|LFO 3|Velocity|Key|Mod Wheel|Aftertouch|Bend|Random|Lane 1|Lane 2|Lane 3|Lane 4|Macro 1|Macro 2|Macro 3|Macro 4|Slide"
+#define MD_DSTS "None|Pitch|Op 1 Pitch|Op 2 Pitch|Op 3 Pitch|Op 4 Pitch|Op 5 Pitch|Op 6 Pitch|Op 1 Level|Op 2 Level|Op 3 Level|Op 4 Level|Op 5 Level|Op 6 Level|Op 1 Bend|Op 2 Bend|Op 3 Bend|Op 4 Bend|Op 5 Bend|Op 6 Bend|Op 1 Tone|Op 2 Tone|Op 3 Tone|Op 4 Tone|Op 5 Tone|Op 6 Tone|FM Amount|Feedback|Cutoff|Resonance|Volume|Pan|LFO 1 Rate|LFO 2 Rate|LFO 3 Rate|Unison Detune|FX Drive|FX Chorus|FX Delay|FX Reverb|Decay"
+enum Src { sNone, sEF, sEP, sEM, sL1, sL2, sL3, sVel, sKey, sMW, sAT, sBend, sRnd, sLane, sMacro = sLane + 4, sSlide = sMacro + 4, NSRC };
+enum Dst { dNone, dPitch, dOpP, dOpL = dOpP + 6, dOpB = dOpL + 6, dOpT = dOpB + 6, dFM = dOpT + 6, dFb, dCut, dRes, dVol, dPan, dL1, dL2, dL3, dUni, dXDrv, dXCho, dXDly, dXRev, dDec, NDST };
 inline const float* divBeats() { static const float d[] = { 16, 8, 4, 2, 1, 2.f / 3, .5f, 1.f / 3, .25f, 1.f / 6, .125f }; return d; }
 
 inline float envSec (float x) { return 0.001f * std::pow (12000.f, x); }        // 1 ms to 12 s
@@ -130,7 +130,7 @@ inline const std::vector<Info>& table()
         f (P_TUNE, "tune", "Master Tune", -100, 100, 0, U_CENT, "Tunes the whole synth in cents.");
         c (P_QUAL, "qual", "Quality", "Normal 2x|High 4x", 0, "Internal oversampling. High keeps extreme FM cleaner and uses about twice the CPU."); v[P_QUAL].autom = false;
         c (P_FON, "fon", "Filter On", OO, 0, "Switches the voice filter on or off.");
-        c (P_FTYPE, "ftype", "Filter Type", "Low 12|Low 24|Ladder|Growl|Band|High 12|High 24|Notch|Peak", 1, "Ladder is round and creamy. Growl bites and screams when resonance is high.");
+        c (P_FTYPE, "ftype", "Filter Type", "Low 12|Low 24|Ladder|Growl|Band|High 12|High 24|Notch|Peak|Diode 18|Vowel", 1, "Ladder is round and creamy. Growl bites and screams when resonance is high. Diode 18 is the squelchy acid one. Vowel talks: its cutoff goes from OO through OH, AH and EH to EE.");
         f (P_FCUT, "fcut", "Cutoff", 0, 1, .7f, U_CUT, "Filter frequency. Drag the curve too.");
         f (P_FRES, "fres", "Resonance", 0, 1, .15f, U_PCT, "Boost at the cutoff.");
         f (P_FDRV, "fdrv", "Filter Drive", 0, 1, 0, U_PCT, "Warm saturation going into the filter, level matched.");
@@ -160,7 +160,7 @@ inline const std::vector<Info>& table()
         }
         f (P_L1P, "l1p", "LFO 1 to Pitch", 0, 1, 0, U_PCT, "Vibrato depth from LFO 1. The mod wheel adds to it.");
         f (P_L2C, "l2c", "LFO 2 to Cutoff", -1, 1, 0, U_BI, "Filter movement from LFO 2.");
-        for (int m = 0; m < 4; ++m) f (P_MACRO + m, "mac" + std::to_string (m + 1), "Macro " + std::to_string (m + 1), 0, 1, 0, U_PCT, "Free knob. Choose what it moves on the MATRIX page, then automate it from your DAW.");
+        for (int m = 0; m < 4; ++m) f (P_MACRO + m, "mac" + std::to_string (m + 1), "Macro " + std::to_string (m + 1), 0, 1, 0, U_PCT, "On the factory sounds: 1 is bite, 2 is length, 3 is colour, 4 is space. Choose what it moves on the MATRIX page, then automate it from your DAW.");
         for (int s = 0; s < SLOTS; ++s)
         {
             const std::string p = "m" + std::to_string (s + 1), n = "Mod " + std::to_string (s + 1) + " ";
@@ -257,7 +257,7 @@ inline const std::vector<Info>& table()
             c (eqp (b, qDy), p + "dy", n + "Dynamic", OO, 0, "The band moves from Gain to Dyn Gain when its own frequencies get loud. Tames harsh notes only when they happen. Works on peaks, shelves and formants."); f (eqp (b, qTh), p + "th", n + "Threshold", -60, 0, -24, U_DB, "Level where the dynamic part starts."); f (eqp (b, qDg), p + "dg", n + "Dyn Gain", -18, 18, -6, U_DB, "Gain the band moves to when it gets loud.");
             c (eqp (b, qSa), p + "sa", n + "Saturation", "Off|Tape|Tube|Transistor|Hard|Soft|Fat Cat", 0, "Adds colour only to what this band lets through. The level stays the same."); f (eqp (b, qAm), p + "am", n + "Sat Amount", 0, 1, .3f, U_PCT, "How hot the band's saturation runs.");
         }
-        const char* tyT = "The flavour of the mode: low, high, band or notch for the filters, normal or hollow for Comb, warm or hard for Drive, peak or shelf for EQ, four curves for Shaper.";
+        const char* tyT = "The flavour of the mode: low, high, band or notch for the filters, normal or hollow for Comb, bits or 1-bit for Crush (1-bit steps up or down like the sample channel of an 8-bit console), warm or hard for Drive, peak or shelf for EQ, four curves for Shaper.";
         for (int i = 0; i < OPS; ++i)
         {
             const std::string p = "o" + std::to_string (i + 1), n = "Op " + std::to_string (i + 1) + " ";
@@ -274,6 +274,7 @@ inline const std::vector<Info>& table()
         c (P_SROOT, "sroot", "Tuning Root", "C|C#|D|D#|E|F|F#|G|G#|A|A#|B", 0, "The key the tuning is built on.");
         for (int k = 0; k < 12; ++k) f (P_SCT + k, "sc" + std::to_string (k + 1), "Tuning Degree " + std::to_string (k + 1), -100, 100, 0, U_CENT, "Your own tuning: cents away from normal for this step above the root.");
         f (P_MOUT, "mout", "Master Out", -60, 12, 0, U_DB, "The very last volume, after all effects. It never changes the tone. Double click for 0 dB."); v[P_MOUT].def = 0;
+        c (P_MPE, "mpe", "MPE Bend Range", "Off|24|48|96", 0, "For keyboards where every finger bends its own note. Pick the bend range your controller uses, 48 is the usual one. Slide and Aftertouch on the MATRIX page then follow each finger.");
         c (P_SAFE, "safe", "Safety Limiter", OO, 1, "A clean limiter after Master Out. It does nothing until a peak would pass 0 dB, then it dips just enough and lets go smoothly.");
         { const char* bn[9] = { "Drive", "EQ", "Opto", "Motion A", "Motion B", "Delay", "Reverb", "Upward", "MultiPaw" }; for (int k = 0; k < 9; ++k) c (P_XON + k, "xon" + std::to_string (k + 1), std::string (bn[k]) + " On", OO, 1, "Switches this effect on or off without losing its settings."); }
         return v;
@@ -315,7 +316,7 @@ struct Patch   // kept on the heap: the factory list makes a hundred of these an
 {
     std::vector<float> mem; float* p; Patch() : mem ((size_t) NP), p (mem.data()) { init(); } Patch (const Patch& o) : mem (o.mem), p (mem.data()) {} Patch& operator= (const Patch& o) { mem = o.mem; p = mem.data(); return *this; }
     void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
-inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE; }   // belongs to the plugin, not to a sound
+inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE || i == P_MPE; }   // belongs to the plugin, not to a sound
 inline std::string toText (const float* p) { std::string s; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && std::fabs (p[i] - t[(size_t) i].def) > 1e-5f) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
 inline void fromText (const std::string& s, float* p)   // unknown names and bad numbers are ignored
 {

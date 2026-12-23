@@ -29,12 +29,13 @@ void Processor::processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer& m)
     ev.clear();
     for (const auto x : m)
     {
-        const auto q = x.getMessage(); const int t = x.samplePosition; if (ev.size() >= 4000) break;
-        if (q.isNoteOn()) ev.push_back ({ t, 1, q.getNoteNumber(), q.getFloatVelocity() }); else if (q.isNoteOff()) ev.push_back ({ t, 0, q.getNoteNumber(), 0 });
+        const auto q = x.getMessage(); const int t = x.samplePosition, ch = q.getChannel(); if (ev.size() >= 4000) break;
+        if (q.isNoteOn()) ev.push_back ({ t, 1, q.getNoteNumber(), q.getFloatVelocity(), ch }); else if (q.isNoteOff()) ev.push_back ({ t, 0, q.getNoteNumber(), 0, ch });
         else if (q.isSustainPedalOn()) ev.push_back ({ t, 2, 0, 1 }); else if (q.isSustainPedalOff()) ev.push_back ({ t, 2, 0, 0 });
         else if (q.isControllerOfType (1)) ev.push_back ({ t, 3, 0, q.getControllerValue() / 127.f });
-        else if (q.isChannelPressure()) ev.push_back ({ t, 4, 0, q.getChannelPressureValue() / 127.f }); else if (q.isAftertouch()) ev.push_back ({ t, 4, 0, q.getAfterTouchValue() / 127.f });
-        else if (q.isPitchWheel()) ev.push_back ({ t, 5, 0, juce::jlimit (-1.f, 1.f, (q.getPitchWheelValue() - 8192) / 8191.f) });
+        else if (q.isChannelPressure()) ev.push_back ({ t, 4, 0, q.getChannelPressureValue() / 127.f, ch }); else if (q.isAftertouch()) ev.push_back ({ t, 4, 0, q.getAfterTouchValue() / 127.f });
+        else if (q.isPitchWheel()) ev.push_back ({ t, 5, 0, juce::jlimit (-1.f, 1.f, (q.getPitchWheelValue() - 8192) / 8191.f), ch });
+        else if (q.isControllerOfType (74)) ev.push_back ({ t, 7, 0, q.getControllerValue() / 127.f, ch });
         else if (q.isAllNotesOff() || q.isAllSoundOff()) ev.push_back ({ t, 6, 0, 0 });
     }
     if (b.getNumChannels() < 2) { b.clear(); return; }

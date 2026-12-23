@@ -270,7 +270,7 @@ inline void op6Item (const Pb& d, const std::string& type, const Pb& info, Impor
     if (r.v.size() >= 1000) return; Op6 o; Pb pr, tr; std::string nm; int ap = 0; const bool perf = type.find ("Perf") != std::string::npos;
     if (perf) { nm = d.str (1); tr = d.sub (2).sub (10); pr = tr.sub (2); } else { pr = d; nm = d.str (1); }
     if (! pr || ! o.program (pr, ap)) return; if (tr) { o.arp (tr.sub (4)); o.put (P_TRANS, o.p[P_TRANS] + 12 * tr.in (5)); if (perf) o.put (P_TRANS, o.p[P_TRANS] + 12 * d.in (12) + d.in (13)); } if (cleanName (nm).empty() || nm == "Test Name") nm = pr.str (1); std::string in = info ? info.str (2) : std::string(); if (! cleanName (in).empty()) nm = in;
-    Imported x; x.name = cleanName (nm); if (x.name.empty()) x.name = "No name"; const std::string ic = info ? info.str (5) + " " + info.str (6) : std::string(); int c = 0; for (int i = 0; i < 6; ++i) if (o.p[op (i, oOut)] > 0 && o.p[op (i, oLevel)] > .1f) { c = i; break; } x.cat = o.p[P_SEQ] > .5f || o.p[P_ARP] > .5f ? "Sequence" : guessCat (ic + " " + x.name, o.p[op (c, oAtt)], o.p[op (c, oSus)]); importLevel (o.q, x.cat); x.text = toText (o.p); r.v.push_back (x); r.approx += ap + o.lost > 0;
+    Imported x; x.name = cleanName (nm); if (x.name.empty()) x.name = "No name"; const std::string ic = info ? info.str (5) + " " + info.str (6) : std::string(); int c = 0; for (int i = 0; i < 6; ++i) if (o.p[op (i, oOut)] > 0 && o.p[op (i, oLevel)] > .1f) { c = i; break; } o.put (P_SEQ, 0); x.cat = o.p[P_ARP] > .5f ? "Sequence" : guessCat (ic + " " + x.name, o.p[op (c, oAtt)], o.p[op (c, oSus)]); importLevel (o.q, x.cat); x.text = toText (o.p); r.v.push_back (x); r.approx += ap + o.lost > 0;
 }
 inline bool op6File (const uint8_t* b, size_t n, ImportResult& r)
 {
@@ -278,7 +278,39 @@ inline bool op6File (const uint8_t* b, size_t n, ImportResult& r)
     const size_t h = u32 (4); if (h > n - 8) return false; const Pb head { b + 8, b + 8 + h }; size_t at = 8 + h; struct T { std::string t; std::vector<Pb> v; }; std::vector<T> all; const uint8_t* c = head.b; Pb::F f;
     while (head.next (c, f)) if (f.id == 2 && f.wt == 2 && all.size() < 32) { T t; t.t = f.s().str (1); int k = std::max (1, f.s().raw (3)); while (k-- > 0) { const size_t s = u32 (at); if (s == (size_t) -1 || s > n - at - 4) break; t.v.push_back ({ b + at + 4, b + at + 4 + s }); at += 4 + s; } all.push_back (std::move (t)); }
     const std::vector<Pb>* info = nullptr; for (auto& t : all) if (t.t.find ("ObjectInfo") != std::string::npos) info = &t.v;
-    for (auto& t : all) { const bool item = t.t.find ("Item") != std::string::npos || t.t.find ("Bank") != std::string::npos || t.t.find ("Storage") != std::string::npos; for (size_t i = 0; i < t.v.size(); ++i) { const Pb nf = info && i < info->size() ? (*info)[i] : Pb(); if (t.t.find ("Performance") != std::string::npos || t.t == "Program") op6Item (t.v[i], t.t, nf, r); else if (item) { const uint8_t* z = t.v[i].b; Pb::F g; while (t.v[i].next (z, g)) if (g.wt == 2) { const Pb pf = g.s().sub (10), pg = g.s().sub (11); if (pf) op6Item (pf, "Performance", g.s().sub (1), r); else if (pg) op6Item (pg, "Program", g.s().sub (1), r); } } } }
+    for (auto& t : all) { const bool item = t.t.find ("Item") != std::string::npos || t.t.find ("Bank") != std::string::npos || t.t.find ("Storage") != std::string::npos; for (size_t i = 0; i < t.v.size(); ++i) { const Pb nf = info && i < info->size() ? (*info)[i] : Pb(); if (t.t.find ("Performance") != std::string::npos || t.t == "Program") op6Item (t.v[i], t.t, nf, r); else if (t.t == ".op6program" || t.t == ".op6performance") op6Item (t.v[i], t.v[i].sub (2).sub (10) ? "Performance" : "Program", nf, r); else if (item) { const uint8_t* z = t.v[i].b; Pb::F g; while (t.v[i].next (z, g)) if (g.wt == 2) { const Pb pf = g.s().sub (10), pg = g.s().sub (11); if (pf) op6Item (pf, "Performance", g.s().sub (1), r); else if (pg) op6Item (pg, "Program", g.s().sub (1), r); } } } }
+    return true;
+}
+
+// ------------------------------------------------------------ .dx7x ------
+// Presets of a well known software DX7: named values from 0 to 1 in plain text. The classic part is read, its own additions are not.
+struct Ax
+{
+    const std::string& d; size_t from; int odd = 0;
+    double get (const std::string& n, double def = 0) const { const std::string k = " " + std::to_string (n.size()) + " " + n + " "; const size_t a = d.find (k, from); if (a == std::string::npos || a + k.size() + 24 > d.size()) return def; const double v = std::atof (d.substr (a + k.size(), 20).c_str()); return std::isfinite (v) ? std::min (1.0, std::max (0.0, v)) : def; }
+    int n (const std::string& k, int mx, double def = 0) const { return (int) std::lround (get (k, def) * mx); }
+    void voice (uint8_t* u, const std::string& name)
+    {
+        std::memset (u, 0, 160); for (int o = 1; o <= 6; ++o)
+        {
+            uint8_t* q = u + (6 - o) * 21; const std::string s = "Op " + std::to_string (o) + " "; for (int k = 0; k < 4; ++k) { q[k] = (uint8_t) n (s + "EG Rate " + std::to_string (k + 1), 99); q[4 + k] = (uint8_t) n (s + "EG Level " + std::to_string (k + 1), 99); }
+            q[8] = (uint8_t) n (s + "Level Scale Break Point", 99); q[9] = (uint8_t) n (s + "Level Scale Depth L", 99); q[10] = (uint8_t) n (s + "Level Scale Depth R", 99); q[11] = (uint8_t) n (s + "Level Scale Curve L", 3); q[12] = (uint8_t) n (s + "Level Scale Curve R", 3); q[13] = (uint8_t) n (s + "Key Rate Scale", 7); q[14] = (uint8_t) n (s + "Amp Mod Sens", 3); q[15] = (uint8_t) n (s + "Velocity Sens", 7);
+            q[16] = get (s + "Osc On/Off", 1) > .5 ? (uint8_t) n (s + "Output Level", 99) : 0; q[18] = (uint8_t) std::min (31, std::max (0, n (s + "Freq Coarse", 65) - 1)); q[19] = (uint8_t) n (s + "Freq Fine", 99); q[20] = (uint8_t) std::min (14, std::max (0, 7 + (int) std::lround ((get (s + "Detune", .5) - .5) * 30))); odd += get (s + "Osc Wave") > .01 || get (s + "Osc Mode") > .01 || get (s + "EG Mode") > .01;
+        }
+        for (int k = 0; k < 4; ++k) { u[126 + k] = (uint8_t) n ("Pitch EG Rate " + std::to_string (k + 1), 99, 1); u[130 + k] = (uint8_t) n ("Pitch EG Level " + std::to_string (k + 1), 99, .50505); } if (get ("Pitch EG", 1) < .5) for (int k = 0; k < 4; ++k) u[130 + k] = 50;
+        u[134] = (uint8_t) n ("Algorithm", 31); u[135] = (uint8_t) n ("Feedback", 7); u[136] = 1; u[137] = (uint8_t) n ("LFO 1 Rate", 99); u[138] = (uint8_t) n ("LFO 1 Delay", 99); u[139] = (uint8_t) n ("LFO 1 PMD", 99); u[140] = (uint8_t) n ("LFO 1 AMD", 99); u[141] = get ("LFO 1 Retrig") > .5; u[142] = (uint8_t) n ("LFO 1 Wave", 5); u[143] = 3; u[144] = (uint8_t) n ("Key Transpose", 48, .5);
+        for (int k = 0; k < 10; ++k) u[145 + k] = k < (int) name.size() ? (uint8_t) (name[(size_t) k] & 127) : 32;
+    }
+};
+inline bool axFile (const std::string& d, ImportResult& r)
+{
+    static const std::string m = "serialization::archive"; if (d.find (m) == std::string::npos || d.find (" 9 Algorithm ") == std::string::npos) return false;
+    for (size_t a = d.find (m); a != std::string::npos && r.v.size() < 500;)
+    {
+        const size_t e = d.find (m, a + 10); const std::string part = d.substr (a, (e == std::string::npos ? d.size() : e) - a); a = e; if (part.find (" 9 Algorithm ") == std::string::npos) continue;
+        std::string nm; { size_t p = m.size(); int skip = 5; while (skip-- > 0 && p < part.size()) p = part.find (' ', p + 1); if (p < part.size()) { const int n = std::atoi (part.c_str() + p); const size_t q = part.find (' ', p + 1); if (n > 0 && n < 200 && q != std::string::npos && q + 1 + (size_t) n < part.size()) nm = cleanName (part.substr (q + 1, (size_t) n)); } }
+        Ax x { part, 0 }; uint8_t u[160]; x.voice (u, nm); if (Dx::blank (u)) continue; auto z = Dx::convert (u); if (! nm.empty()) z.name = nm; r.v.push_back (z); r.approx += x.odd > 0;
+    }
     return true;
 }
 
@@ -288,6 +320,7 @@ inline ImportResult importFile (const std::string& data)
     ImportResult r; const uint8_t* b = (const uint8_t*) data.data(); const size_t n = data.size(); uint8_t u[160]; int skipped = 0; const uint8_t* more = nullptr;
     auto take = [&] { u[155] = 0; if (Dx::blank (u)) { ++skipped; return; } if (r.v.size() < 2000) r.v.push_back (Dx::convert (u)); };
     auto take4 = [&] (Fx4& x) { if (x.blank()) { ++skipped; return; } if (r.v.size() < 2000) r.v.push_back (x.convert (r.approx)); };
+    if (axFile (data, r)) { r.msg = r.v.empty() ? "That preset holds no sound" : ""; return r; }
     if (op6File (b, n, r)) { r.msg = r.v.empty() ? "This file has no opsix programs that can be read" : ""; return r; }
     bool sx = false; for (size_t a = 0; a + 6 < n;)
     {

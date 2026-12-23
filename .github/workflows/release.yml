@@ -174,7 +174,7 @@ jobs:
           d="$NAME-$tag"; mkdir -p "$d/windows" "$d/macos" "$d/linux"
           cp parts/windows/*.exe "$d/windows/"; if ls parts/macos/*.pkg >/dev/null 2>&1; then cp parts/macos/*.pkg "$d/macos/"; else rmdir "$d/macos"; printf '\n\nThis zip has no macOS installer yet: the build machines were busy. It will be added.\n' >> release/NOTES.md; fi
           cp parts/linux-native/* parts/flatpak-*/* "$d/linux/"
-          cp parts/manual/*.pdf "$d/"; cp LICENSE "$d/"
+          cp parts/manual/*.pdf "$d/"; cp LICENSE LOGO.md "$d/"
           cp packaging/INSTALL.txt "$d/INSTALL.txt"
           (cd "$d" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS)
           zip -r "$d.zip" "$d"

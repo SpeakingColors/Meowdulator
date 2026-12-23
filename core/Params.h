@@ -337,7 +337,9 @@ inline const std::vector<Algo>& algos()
         { "Wide Base", "4>1 5>2 6>3 =123 *4 *5 *6" }, { "Heavy Middle", "3>2 4>2 5>2 2>1 6>5 =1 *6" }, { "Top Hat", "6>5 5>1 5>2 5>3 5>4 =1234 *6" }, { "Fork", "4>3 3>1 3>2 5>1 6>2 =12 *4" },
         { "Ring Trio", "2>1 3>1 5>4 =146 *5" }, { "Lead Pair", "3>1 4>1 5>2 6>2 =12 *4 *6" }, { "Sub Purr", "3>2 4>3 5>4 =126 *5" }, { "Pounce", "6>1 5>1 4>5 3>4 =12 *6" },
         { "Nest", "6>4 6>5 5>4 4>2 4>3 =123 *6" }, { "Scratch", "2>1 3>1 3>2 4>2 4>3 5>4 6>4 =1 *6" }, { "Kick Drum", "2>1 4>3 =135 6>5 *4 *6" }, { "Bell Tree", "2>1 3>1 5>4 6>5 =14 *3" },
-        { "Parallel Chain", "2>1 4>2 6>4 3>1 5>3 =1 *6 *5" }, { "Heard Chain", "6>5 5>4 4>3 3>2 2>1 =135 *6" }, { "All Together", "6>5 5>4 4>3 3>2 2>1 =123456" }, { "Purr Engine", "2>1 3>2 2>3 5>4 6>5 5>6 =14" } };
+        { "Parallel Chain", "2>1 4>2 6>4 3>1 5>3 =1 *6 *5" }, { "Heard Chain", "6>5 5>4 4>3 3>2 2>1 =135 *6" }, { "All Together", "6>5 5>4 4>3 3>2 2>1 =123456" }, { "Purr Engine", "2>1 3>2 2>3 5>4 6>5 5>6 =14" },
+        { "Plain", "=123456" }   // no cables, no feedback: six oscillators side by side
+    };
     return a;
 }
 // Reads "2>1:80 =1:100 *6:25" style wiring. The number after the colon is the depth in percent; without it a cable is fully on.

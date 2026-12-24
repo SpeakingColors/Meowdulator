@@ -2,6 +2,7 @@
 #pragma once
 #include "Params.h"
 #include "Trims.h"
+#include "PawOut.h"
 #include <functional>
 namespace meowd
 {
@@ -60,7 +61,7 @@ inline const std::vector<Preset>& presets()
 {
     static const std::vector<Preset> P = []
     {
-        std::vector<Preset> v; auto add = [&] (const char* n, const char* c, const char* tip, const B& b) { Patch q = b.q; oldReverb (q.p, false, true); q.p[P_TRIM] = trimFor (n); oldUnison (q.p);
+        std::vector<Preset> v; auto add = [&] (const char* n, const char* c, const char* tip, const B& b) { Patch q = b.q; oldReverb (q.p, false, true); q.p[P_TRIM] = trimFor (n); oldUnison (q.p); oldPaw (q.p); if (q.p[fx (xDmMix)] > .001f) q.p[P_DMO] = pawOut (n);
             // every factory sound answers to the four macros: 1 bite, 2 length, 3 colour, 4 space. At zero nothing changes.
             bool wired = false, self = false; for (int i = 0; i < 36; ++i) (i % 7 ? wired : self) |= q.p[P_ROUTE + i] > 0;
             const int to[4] = { wired ? (int) dFM : (int) dXDrv, dDec, q.p[P_FON] > .5f ? (int) dCut : self ? (int) dFb : (int) dXCho, dXRev }; const float am[4] = { .4f, .6f, .3f, .4f };

@@ -66,7 +66,7 @@ void Processor::getStateInformation (juce::MemoryBlock& d)
 void Processor::setStateInformation (const void* d, int n)
 {
     auto x = getXmlFromBinary (d, n); if (x == nullptr || ! x->hasTagName ("MEOWDULATOR")) return; const auto& t = table();
-    std::vector<float> in ((size_t) NP); for (int i = 0; i < NP; ++i) in[(size_t) i] = i == P_PLAY ? 0.f : clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); oldReverb (in.data(), x->hasAttribute ("shwet"), x->hasAttribute ("xrshim")); if (x->getIntAttribute ("version") < 2) oldUnison (in.data());
+    std::vector<float> in ((size_t) NP); for (int i = 0; i < NP; ++i) in[(size_t) i] = i == P_PLAY ? 0.f : clampP (i, (float) x->getDoubleAttribute (juce::String (t[(size_t) i].id), t[(size_t) i].def)); oldReverb (in.data(), x->hasAttribute ("shwet"), x->hasAttribute ("xrshim")); if (x->getIntAttribute ("version") < 2) oldUnison (in.data()); if (! x->hasAttribute ("xdmmk")) oldPaw (in.data());
     for (int i = 0; i < NP; ++i) { const float v = in[(size_t) i]; ovOn[i] = false; if (par[i] != nullptr) par[i]->setValueNotifyingHost (par[i]->convertTo0to1 (v)); }
     sceneSync = true; sceneHit = 0; setProject (x->getStringAttribute ("project").toStdString());
     soundName = x->getStringAttribute ("sound", "Purr Piano").substring (0, 40); soundId = x->getIntAttribute ("soundId", -1); edited = x->getBoolAttribute ("edited"); editorW = x->getIntAttribute ("width");

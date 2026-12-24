@@ -1,7 +1,14 @@
-Meowdulator 0.6.3, test build: a six operator synthesizer (VST3 and standalone).
+Meowdulator 0.6.4, test build: a six operator synthesizer (VST3 and standalone).
 
 Download the one zip below. It has a folder for Windows, macOS and Linux, plus INSTALL.txt and the manual. Install it over the old version; your sounds and projects stay.
 Windows and macOS may warn about an unknown publisher because the installers are not signed; INSTALL.txt shows what to click.
+
+New in 0.6.4
+- All algorithms are in one list called Algorithms, with Yours beside it. The arrows on the patch map step through that same list
+- MultiPaw fixed: Mix no longer hollows the sound out half way, and Amount now goes from untouched to louder and denser instead of quieter and thinner
+- MultiPaw has a Makeup knob (gives back the squeezed level, like the autogain in the real one) and an Output knob
+- Trance Master 2 now uses the same settings as in MultiPaw, and it is what you get when you turn MultiPaw on
+- Your saved sounds keep their old makeup, and are levelled to be about as loud as before
 
 New in 0.6.3
 - Windows installer fixed: it could install an empty plugin folder, so the DAW did not see Meowdulator. Please install this one over it. Every Windows build is now installed and loaded in a test before it is released

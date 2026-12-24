@@ -383,11 +383,11 @@ public:
                 if (nb == 1) { split_one(xl, xr, bl, br); }
                 else if (linear) split.push(xl, xr, bl, br);
                 else iirSplit(xl, xr, bl, br);
-                double wl = 0, wr = 0;
+                double wl = 0, wr = 0, sl_ = 0, sr_ = 0;
                 for (int b = 0; b < nb; b++) {
                     const Q& q = bp[b]; BandState& S = bs[b];
                     double l = bl[b] * q.inG, r = br[b] * q.inG;
-                    const double dBl = bandDry[b][0].proc((float)l, LA - 1), dBr = bandDry[b][1].proc((float)r, LA - 1);
+                    const double dBl = bandDry[b][0].proc((float)l, LA - 1), dBr = bandDry[b][1].proc((float)r, LA - 1); sl_ += dBl / q.inG; sr_ += dBr / q.inG;
                     double al = l, ar = r, gdb = 0; const double lv = std::max(std::fabs(l), std::fabs(r));
                     if (q.on) {
                         if (q.cOn) {
@@ -423,7 +423,8 @@ public:
                     const bool audible = !q.mute && (!anySolo || q.solo);
                     if (audible) { wl += al; wr += ar; }
                 }
-                const double tdl = mixDry[0].proc((float)xl, mixDelay), tdr = mixDry[1].proc((float)xr, mixDelay);   // true dry, delayed like the wet path
+                double tdl = mixDry[0].proc((float)xl, mixDelay), tdr = mixDry[1].proc((float)xr, mixDelay); if (!linear && nb > 1) { tdl = sl_; tdr = sr_; }   // the low latency crossovers turn the phase: blend with the same turned bands, or they cancel
+                  // true dry, delayed like the wet path
                 ol = tdl * (1 - mMix) + wl * mMix; orr = tdr * (1 - mMix) + wr * mMix;
                 ol *= gOut; orr *= gOut;
                 mLL.proc(ol, orr, mCeil, mKr, p.limOn); ol = mLL.ol * gPost; orr = mLL.orr * gPost; mGr = p.limOn ? (float)mLL.gr : 0.f;

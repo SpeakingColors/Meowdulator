@@ -31,7 +31,7 @@ enum FxP { xDrive, xTrans, xFuzz, xDrvMix, xChoRate, xChoDepth, xChoMix, xDlyTyp
            xEq, EQB = 8, EQK = 10, FXN = xEq + EQB * EQK };
 enum EqK { qOn, qTy, qF, qG, qQ, qDy, qTh, qDg, qSa, qAm };
 constexpr int MORE = 5, NOFF = -25;   // extra notes per step; -25 means no note
-constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, P_MPE = P_XON + 9, P_PLAY = P_MPE + 1, P_MEL = P_PLAY + 1, P_SCENE = P_MEL + 1, P_ACC = P_SCENE + 1, P_SACC = P_ACC + 1, P_SSLD = P_SACC + STEPS, P_DHP = P_SSLD + STEPS, P_DLP = P_DHP + 1, P_DSL = P_DLP + 1, P_RSL = P_DSL + 1, P_SHW = P_RSL + 1, P_LXW = P_SHW + 1, NP = P_LXW + 1;
+constexpr int P_XN = P_FX + FXN, P_SST = P_XN + STEPS * MORE, P_OX = P_SST + STEPS, OXN = 6, P_TRANS = P_OX + 6 * OXN, P_FBR = P_TRANS + 1, P_SCALE = P_FBR + 1, P_SROOT = P_SCALE + 1, P_SCT = P_SROOT + 1, P_MOUT = P_SCT + 12, P_SAFE = P_MOUT + 1, P_XON = P_SAFE + 1, P_MPE = P_XON + 9, P_PLAY = P_MPE + 1, P_MEL = P_PLAY + 1, P_SCENE = P_MEL + 1, P_ACC = P_SCENE + 1, P_SACC = P_ACC + 1, P_SSLD = P_SACC + STEPS, P_DHP = P_SSLD + STEPS, P_DLP = P_DHP + 1, P_DSL = P_DLP + 1, P_RSL = P_DSL + 1, P_SHW = P_RSL + 1, P_LXW = P_SHW + 1, P_DMK = P_LXW + 1, P_DMO = P_DMK + 1, NP = P_DMO + 1;
 enum OxP { oxTy, oxKN, oxKL, oxKH, oxRK, oxEG };   // later additions per operator, kept at the end so old ids stay put
 inline int ox (int i, int k) { return P_OX + i * OXN + k; }
 enum XOn { onDrive, onEq, onOpto, onMotA, onMotB, onDelay, onReverb, onUp, onPaw };
@@ -223,8 +223,8 @@ inline const std::vector<Info>& table()
         f (fx (xOpGn), "xogn", "Opto Gain", 0, 100, 50, U_INT, "Level after the leveller. 50 is neutral.");
         f (fx (xOpMix), "xomix", "Opto Mix", 0, 1, 0, U_PCT, "Amount of levelling. Zero is off.");
         f (fx (xOtt), "xott", "Upward Squeeze", 0, 1, 0, U_PCT, "Three band squeeze that lifts quiet detail. Big, bright and modern.");
-        f (fx (xDmAmt), "xdmamt", "Multiband Amount", 0, 1, .5f, U_PCT, "Lowers the threshold of all four bands at once: more squeeze, more loudness.");
-        f (fx (xDmMix), "xdmmix", "Multiband Mix", 0, 1, 0, U_PCT, "Blend of the four band compressor. Zero is off.");
+        f (fx (xDmAmt), "xdmamt", "Multiband Amount", 0, 1, .5f, U_PCT, "How hard all four bands are squeezed at once: 0% leaves the sound alone, 50% is the bands as set, more digs deeper. With Makeup up, more is louder and denser.");
+        f (fx (xDmMix), "xdmmix", "Multiband Mix", 0, 1, 0, U_PCT, "Blend of the clean sound (left) and the squeezed one (right). Zero is off.");
         const char* MT = "Ensemble|Chorus|Flanger|Phaser|Tremolo|Pan|Rotary|Vibrato|Detune"; const char* mtip = "Which effect this slot runs. Ensemble is our four-tap string machine chorus, the rest come from Purrrverb.";
         for (int k = 0; k < 2; ++k)
         {
@@ -279,6 +279,8 @@ inline const std::vector<Info>& table()
         f (P_DHP, "dlhp", "Delay Low Cut", 0, .7f, 0, U_CUT, "Keeps the echoes out of the bass, so kick and bass stay clear. All the way down is off."); f (P_DLP, "dllp", "Delay High Cut", .45f, 1, 1, U_CUT, "Takes the top off the echoes so they sit behind. All the way up is off. Tone darkens each repeat more, this one cuts them all alike.");
         c (P_DSL, "dlsl", "Delay Cut Slope", "6 dB|12 dB|24 dB", 1, "How steep the two cuts of the delay are, per octave. 24 dB is a clean wall."); c (P_RSL, "rvsl", "Reverb Cut Slope", "6 dB|12 dB|24 dB", 0, "How steep the two cuts of the reverb are, per octave. 24 dB is a clean wall.");
         f (P_SHW, "shwet", "Shimmer Wet", 0, 1, 0, U_PCT, "How much of the tail climbs in octaves. Zero is off. It glows inside the reverb and Lexicat, so one of them has to be up."); f (P_LXW, "lxwet", "Lexicat Wet", 0, 1, 0, U_PCT, "How much of Lexicat you hear. Zero is off. It plays alone or together with the reverb.");
+        f (P_DMK, "xdmmk", "Multiband Makeup", 0, 1, 1, U_PCT, "Gives back the level that was squeezed away, like the autogain of MultiPaw. At 100% more Amount is fuller and louder, lower keeps it at the same volume.");
+        f (P_DMO, "xdmout", "Multiband Output", -24, 12, 0, U_DB, "Level after the multiband. Use it to compare squeezed and clean at the same volume.");
         c (P_PLAY, "play", "Play Melody", OO, 0, "Plays the chosen melody. It can be automated, and follows the song position while your DAW is playing.");
         { std::string m; for (int k = 0; k < 24; ++k) m += (k < (int) riffs().size() ? std::string (riffs()[(size_t) k].name) : "Spare " + std::to_string (k + 1)) + "|"; for (int k = 1; k <= 8; ++k) m += "Mine " + std::to_string (k) + (k < 8 ? "|" : ""); c (P_MEL, "melody", "Melody", m.c_str(), 0, "Which melody the Play button uses."); }
         { std::string m = "None"; for (int k = 1; k <= 16; ++k) m += "|Scene " + std::to_string (k); c (P_SCENE, "scene", "Scene", m.c_str(), 0, "Switches to one of the sixteen sounds you stored on the SOUNDS page. Automate this one to change sounds in the middle of a song."); }
@@ -326,7 +328,16 @@ struct Patch   // kept on the heap: the factory list makes a hundred of these an
     std::vector<float> mem; float* p; Patch() : mem ((size_t) NP), p (mem.data()) { init(); } Patch (const Patch& o) : mem (o.mem), p (mem.data()) {} Patch& operator= (const Patch& o) { mem = o.mem; p = mem.data(); return *this; }
     void init() { const auto& t = table(); for (int i = 0; i < NP; ++i) p[i] = t[(size_t) i].def; } };
 inline bool isGlobal (int i) { return i == P_VOL || i == P_TUNE || i == P_POLY || i == P_QUAL || i == P_BEND || i == P_MOUT || i == P_SAFE || i == P_MPE || i == P_PLAY || i == P_MEL || i == P_SCENE; }   // belongs to the plugin, not to a sound
-inline std::string toText (const float* p) { std::string s = "v=2 "; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && (i == P_SHW || std::fabs (p[i] - t[(size_t) i].def) > 1e-5f)) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
+inline float pawThr (float t, float amt) { return std::min (0.f, std::max (-60.f, amt < .5f ? t * 2 * amt : t - 24 * (amt - .5f))); }   // Amount: 0 leaves the sound alone, 50% is the band as written
+// Sounds from before the makeup knob. In use: keep the old makeup, and take off about what the fixed Mix adds. Not in use: ready as Trance Master 2 for when Mix goes up.
+inline void oldPaw (float* p)
+{
+    float& a = p[fx (xDmAmt)]; const float m = p[fx (xDmMix)];
+    if (m > .001f) { p[P_DMK] = .4f; if (a < .5f) a = .5f - .48f * (.5f - a); p[P_DMO] = -13 * m * (1 - m); return; }
+    p[P_DMK] = 1; const float t[4] = { 0, -25, -24, -25 }, u[4] = { 0, .7826f, .6466f, .8261f }; const auto& d = table(); for (int b = 0; b < 4; ++b) for (int k = 0; k < 2; ++k) if (p[mbp (b, k)] != d[(size_t) mbp (b, k)].def) return;
+    for (int b = 0; b < 4; ++b) { p[mbp (b, 0)] = t[b]; p[mbp (b, 1)] = u[b]; }
+}
+inline std::string toText (const float* p) { std::string s = "v=3 "; const auto& t = table(); char b[64]; for (int i = 0; i < NP; ++i) if (! isGlobal (i) && (i == P_SHW || i == P_DMK || std::fabs (p[i] - t[(size_t) i].def) > 1e-5f)) { std::snprintf (b, 64, "%s=%.5g ", t[(size_t) i].id.c_str(), p[i]); s += b; } return s; }
 // Before v0.6.1 one mix fed a blend of reverb and Lexicat, and shimmer had no wet knob. The sound stays the same.
 inline void oldReverb (float* p, bool newShim, bool hasV1)
 {
@@ -338,8 +349,8 @@ inline void oldUnison (float* p) { const float u = std::min (8.f, p[P_UNI]); if 
 inline void fromText (const std::string& s, float* p)   // unknown names and bad numbers are ignored
 {
     const auto& t = table(); for (int i = 0; i < NP; ++i) if (! isGlobal (i)) p[i] = t[(size_t) i].def;
-    size_t a = 0; bool ns = false, v1 = false, v2 = false; while (a < s.size()) { size_t e = s.find_first_of (" \n\r\t", a); if (e == std::string::npos) e = s.size(); const size_t q = s.find ('=', a); if (q != std::string::npos && q < e) { const int i = find (s.substr (a, q - a)); v2 |= i < 0 && s.compare (a, q - a, "v") == 0; ns |= i == P_SHW; v1 |= i == fx (xRevShim); if (i >= 0 && ! isGlobal (i)) p[i] = clampP (i, (float) std::atof (s.substr (q + 1, e - q - 1).c_str())); } a = e + 1; }
-    oldReverb (p, ns, v1); if (! v2) oldUnison (p);
+    size_t a = 0; bool ns = false, v1 = false, v2 = false, mk = false; while (a < s.size()) { size_t e = s.find_first_of (" \n\r\t", a); if (e == std::string::npos) e = s.size(); const size_t q = s.find ('=', a); if (q != std::string::npos && q < e) { const int i = find (s.substr (a, q - a)); v2 |= i < 0 && s.compare (a, q - a, "v") == 0; mk |= i == P_DMK; ns |= i == P_SHW; v1 |= i == fx (xRevShim); if (i >= 0 && ! isGlobal (i)) p[i] = clampP (i, (float) std::atof (s.substr (q + 1, e - q - 1).c_str())); } a = e + 1; }
+    oldReverb (p, ns, v1); if (! v2) oldUnison (p); if (! mk) oldPaw (p);
 }
 
 // ---------- 40 routing templates of our own: "a>b" cables, "=ab" operators that are heard, "*a" feedback ----------

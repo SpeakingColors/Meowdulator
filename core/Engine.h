@@ -235,7 +235,7 @@ private:
     pawphet::Fx fxr; pawphet::Params fp; struct Heal { double l[2] {}, d[2] {}; bool hit = false; void run (double* L, double* R, int n, float sr) { double* q[2] = { L, R }; const double k = std::exp (-1 / (.004 * sr)); for (int c = 0; c < 2; ++c) { if (hit) d[c] = l[c] - q[c][0]; if (d[c] != 0) { for (int i = 0; i < n; ++i) { q[c][i] += d[c]; d[c] *= k; } if (std::fabs (d[c]) < 1e-7) d[c] = 0; } l[c] = q[c][n - 1]; } hit = false; } } heal[2];   // joins the sound before and after a scene switch
     bool wasRun = false; float lastS[2] {}, dcl[2] {}; int slArm = -1; float accNow = 0; double bpm = 128, pos = 0; bool hostPlay = false; long lastStep = -1000000; int arpI = 0, rndStep = 0, pend = -1; double pendAt = 0;
     std::vector<K> down, latched, keys; bool pedal = false; float mw = 0, at = 0, bnd = 0, bndS = 0, mwS = 0, atS = 0, prevNote = 60, previewNote = -1; int monoNote = -1; std::vector<K> monoStack;
-    float lexPart = 0, glph[3] {}, glrnd[3] {}, glnew[3] {}, laneV[LANES] {}; struct Off { int n; double t; } offQ[128]; int offs = 0; float xm[4] {}, mbSeen[xLimPush - xMbX1] {}, mbA = -1, mbM = -1; bool mbInit = false; multipaw::MbcP mbq;
+    float lexPart = 0, glph[3] {}, glrnd[3] {}, glnew[3] {}, laneV[LANES] {}; struct Off { int n; double t; } offQ[128]; int offs = 0; float xm[4] {}, mbSeen[xLimPush - xMbX1] {}, mbA = -1, mbM = -1, mbK = -1, mbO = 99; bool mbInit = false; multipaw::MbcP mbq;
 
     float secK[NP], secV[NP]; float sec (int i, float x) { if (secK[i] != x) { secK[i] = x; secV[i] = envSec (x); } return secV[i]; }   // times are worked out once, not per voice
     static double bes (double x) { double s = 1, t = 1; for (int k = 1; k < 25; ++k) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; }
@@ -388,12 +388,13 @@ private:
             if (q.type == 1) q.preDelayMs = .4f; fxr.setMod (k, q, k ? (double) f[xMMxB] : md (1, f[xChoMix]));
         }
         {   // MultiPaw: set up again only when one of its knobs has moved
-            const int n0 = xMbX1, n1 = xLimPush; bool ch = ! mbInit; for (int k = n0; k < n1; ++k) ch |= mbSeen[k - n0] != f[k]; ch |= mbA != f[xDmAmt] || mbM != f[xDmMix]; fxr.pawWant = f[xDmMix] > .001f; ch |= mbq.on && ! fxr.pawWant && fxr.pawW <= 0;
+            const int n0 = xMbX1, n1 = xLimPush; bool ch = ! mbInit; for (int k = n0; k < n1; ++k) ch |= mbSeen[k - n0] != f[k]; ch |= mbA != f[xDmAmt] || mbM != f[xDmMix] || mbK != sm[P_DMK] || mbO != sm[P_DMO]; fxr.pawWant = f[xDmMix] > .001f; ch |= mbq.on && ! fxr.pawWant && fxr.pawW <= 0;
             if (ch)
             {
-                mbInit = true; for (int k = n0; k < n1; ++k) mbSeen[k - n0] = f[k]; mbA = f[xDmAmt]; mbM = f[xDmMix]; multipaw::MbcP& q = mbq; q.linearPhase = false; q.sysLA = 1.5f; q.limOn = false; q.autoGain = false; q.on = mbM > .001f || fxr.pawW > 0; q.mix = mbM * 100; for (int k = 0; k < 3; ++k) q.x[k] = cutHz (f[xMbX1 + k]);
+                mbInit = true; for (int k = n0; k < n1; ++k) mbSeen[k - n0] = f[k]; mbA = f[xDmAmt]; mbM = f[xDmMix]; mbK = sm[P_DMK]; mbO = sm[P_DMO]; multipaw::MbcP& q = mbq; q.linearPhase = false; q.sysLA = 1.5f; q.limOn = false; q.autoGain = false; q.slope = 2; q.outG = mbO; q.on = mbM > .001f || fxr.pawW > 0; q.mix = mbM * 100; for (int k = 0; k < 3; ++k) q.x[k] = cutHz (f[xMbX1 + k]);
                 static const float at_[4] = { .5f, 40, 15.2f, 10.7f }, re[4] = { 30, 120, 90, 39 };
-                for (int b = 0; b < 4; ++b) { auto& z = q.b[b]; const float* w = f + xMb + b * 4; z.thr = clampf (w[0] - 24 * (mbA - .5f), -60, 0); z.u = w[1]; z.atk = at_[b] * f[xMbAtk]; z.rel = re[b] * f[xMbRel]; z.boost = -z.thr * z.u * .4f; z.outG = w[2]; z.lOut = w[3]; }
+                for (int b = 0; b < 4; ++b) { auto& z = q.b[b]; const float* w = f + xMb + b * 4; z.thr = pawThr (w[0], mbA); z.u = w[1]; z.atk = at_[b] * f[xMbAtk]; z.rel = re[b] * f[xMbRel]; if ((b == 1 || b == 2) && std::fabs (f[xMbRel] - 1) < .02f) z.rel = .5f;   // Release at 1: the two middle bands choose their own, as in the real one
+                    z.knee = z.u < .6f; z.boost = std::min (36.f, -z.thr * z.u * mbK); z.outG = w[2]; z.lOut = w[3]; z.lOn = z.u > .001f || w[3] < -.01f; }
                 fxr.mpaw.setMBC (q);
             }
         }

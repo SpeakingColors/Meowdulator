@@ -1,7 +1,10 @@
-Meowdulator 0.6.4, test build: a six operator synthesizer (VST3 and standalone).
+Meowdulator 0.6.5, test build: a six operator synthesizer (VST3 and standalone).
 
 Download the one zip below. It has a folder for Windows, macOS and Linux, plus INSTALL.txt and the manual. Install it over the old version; your sounds and projects stay.
 Windows and macOS may warn about an unknown publisher because the installers are not signed; INSTALL.txt shows what to click.
+
+New in 0.6.5
+- New sound: Hard Bounce Bass, rebuilt from the producer's own hardware patch (245 in all)
 
 New in 0.6.4
 - All algorithms are in one list called Algorithms, with Yours beside it. The arrows on the patch map step through that same list

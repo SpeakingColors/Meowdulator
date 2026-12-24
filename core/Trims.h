@@ -247,4 +247,5 @@ namespace meowd { struct Trim { const char* n; float db; }; inline float trimFor
   { "Hands Up Organ", 3.0f },
   { "Nineties Digital Lead", 0.7f },
   { "Hard Bounce Bass", 5.0f },
+  { "Neon Paw Pluck", 5.6f },
 }; for (auto& x : t) if (! std::strcmp (x.n, s)) return x.db; return 0; } }

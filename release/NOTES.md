@@ -1,7 +1,10 @@
-Meowdulator 0.6.2, test build: a six operator synthesizer (VST3 and standalone).
+Meowdulator 0.6.3, test build: a six operator synthesizer (VST3 and standalone).
 
 Download the one zip below. It has a folder for Windows, macOS and Linux, plus INSTALL.txt and the manual. Install it over the old version; your sounds and projects stay.
 Windows and macOS may warn about an unknown publisher because the installers are not signed; INSTALL.txt shows what to click.
+
+New in 0.6.3
+- Windows installer fixed: it could install an empty plugin folder, so the DAW did not see Meowdulator. Please install this one over it. Every Windows build is now installed and loaded in a test before it is released
 
 New in 0.6.2
 - Up to 512 voices (128 is the new standard) and up to 32 unison voices. If the computer cannot keep up while you play, the oldest fading notes go first; an export in the DAW always plays them all
